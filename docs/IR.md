@@ -191,8 +191,10 @@ Use the `LLVQM.IR` namespace for new Lean code and
 ## Machine adapters
 
 Import `LLVQM` for the [machine lowering](../LLVQM/Lowering.lean) and
-[external adapters](../LLVQM.lean). The CLI recognizes `.llq` inputs and
-accepts `--from ir`, `--from qasm` and `--from qir` for explicit selection.
+[external adapters](../LLVQM.lean). The CLI recognizes LLQ (`.llq`),
+QIR (`.ll`), OpenQASM (`.qasm`) and Qiskit QPY (`.qpy`).
+Use `--from ir|qir|qasm|qiskit` to select a format explicitly. Every
+external input goes through checked LLQ before an external backend runs.
 
 * `to-ir` on IR checks and prints its canonical form. It works even when
   no complex realization is known. Use this path to keep a symbolic circuit.
@@ -209,12 +211,18 @@ accepts `--from ir`, `--from qasm` and `--from qir` for explicit selection.
   substitutes the binary64 approximation of π and rounds the sum to
   binary64. Non-finite results fail machine validation. Each measured
   wire gets a fresh result slot in the specified order.
-* `to-ir` on QIR or OpenQASM imports gates and terminal measurements.
-  Each wire must be measured at most once and every measurement must
-  be recorded exactly once, in order, in a distinct slot. The importer
-  rejects reset, barriers, feedback, mid-circuit measurements and
-  incompatible projections. `Program.toIR` bounds the sum of qubit and
-  instruction counts to 100,000 by default because IR names each wire.
+* `to-ir` on QIR, OpenQASM or Qiskit imports gates and terminal measurements.
+  Each wire can be measured once. Every measurement must have exactly one
+  distinct public result slot. LLQ lists the measured wires in public
+  result order, using QIR recording order, OpenQASM output order, or
+  Qiskit classical bit index order. Without explicit OpenQASM outputs, all
+  declared bits are public and each needs a measurement. The adapters reject
+  reset, barriers, feedback, mid-circuit measurements and incompatible projections.
+  `Program.toIR` bounds the sum of qubit and instruction counts to 100,000
+  by default because the IR names each wire.
+* The QPY adapter requires Qiskit 2.6.3 or a later stable release. It checks
+  the installed version before importing Qiskit and runs the selected Python
+  interpreter in isolated mode.
 * Imported angles are the exact dyadic rationals of the front end's stored
   values. For example, an already evaluated `pi/2` becomes
   `884279719003555/562949953421312` radians. Signed zeros both become zero.
@@ -222,6 +230,16 @@ accepts `--from ir`, `--from qasm` and `--from qir` for explicit selection.
   wire names. Keep the original IR to preserve symbolic π and user equations.
 
 ### Periods and global phase
+
+LLQ `U` uses the matrix convention of Qiskit's `UGate`. The built-in
+OpenQASM `U(θ, φ, λ)` multiplies that matrix by exp(iθ/2).
+In OpenQASM's reference `stdgates.inc`, `u3` multiplies the LLQ `U` matrix
+by exp(−i(φ+λ)/2), and `u2` uses the same convention with θ = π/2.
+OpenQASM import makes these phases explicit. When writing OpenQASM, LLQ
+`U` is emitted as `p(λ)`, `ry(θ)`, then `p(φ)`, with the additional
+global phase for LLQ `u3` emitted as `gphase`.
+[OpenQASM built-in gates](https://openqasm.com/versions/3.0/language/gates.html#built-in-gates) ·
+[OpenQASM reference standard gates](https://github.com/openqasm/openqasm/blob/main/examples/stdgates.inc)
 
 Only numerical lowering reduces the symbolic π term. The IR printer and
 formal semantics keep the original angle. The periods below preserve all
@@ -240,7 +258,93 @@ gate and arbitrary real radian offsets before rounding.
 For example, `rx 18014398509481985*pi` reduces to a rotation by π.
 A shift of 2π in the first argument of `u3` changes the signs of both
 its U matrix and its global phase, so the signs cancel. The Qiskit
-exporter spells this gate as explicit phase operations and `U`.
+QPY backend emits native global phase gates and `UGate` for this gate.
+
+## Verification and optimization
+
+`llvqm verify INPUT` checks LLQ and exits with status 0 on success.
+Source diagnostics report the file or stream, the physical line number,
+and the reason. Symbolic angles and coefficient theories can be checked
+before an output backend chooses a model or binds an angle.
+
+`llvqm opt INPUT [-o OUTPUT]` reads and writes LLQ. Use `-` for standard
+input. Without `--passes`, it checks and prints canonical LLQ. Use
+`--passes=NAME,NAME` to run the named passes from left to right. The initial
+standard pass, `cancel-x`, removes pairs of consecutive X gates on the
+same wire, including pairs exposed by earlier removals. Convert external
+input to LLQ with `to-ir`, then pass the output of `opt` to a format backend.
+
+```sh
+llvqm opt --print-passes
+llvqm to-ir input.qasm -o input.llq
+llvqm opt --passes=cancel-x --verify-each --time-passes input.llq -o optimized.llq
+llvqm verify optimized.llq
+llvqm to-qir optimized.llq -o output.ll
+```
+
+`--verify-each` checks the result of every pass. `--print-ir-before-all` and
+`--print-ir-after-all` show each pass's input and output on standard error.
+`--time-passes` reports nanoseconds for reading, parsing and checking,
+canonical validation, each pass, additional verification, and output.
+Standard output carries the final LLQ when `-o` is omitted.
+
+Import `LLVQM.IR.Passes` to access `IR.Pass.run`. Lean proves that the pass
+preserves the full circuit operator, ordered readout weights, and inferred
+coefficient assumptions. The proof applies to any interpretation of the
+coefficient theory and runs as part of the verified library build.
+[Pass implementation](../LLVQM/IR/Passes.lean) · [Pass proofs](../LLVQM/IR/PassProofs.lean)
+
+### Optimizer benchmark baseline
+
+Build the CLI with `lake build llvqm`. Use `examples/bell.llq` and the two
+generated inputs below. For each input, run the three commands once to
+warm up and then five times in order. Use a monotonic wall clock around
+each process and record its peak resident memory. The optimized workflow
+combines the elapsed times of the second and third commands and takes
+the larger of their two memory peaks.
+
+```sh
+work=$(mktemp -d)
+cli=.lake/build/bin/llvqm
+for groups in 256 1024; do
+  awk -v n="$groups" 'BEGIN {
+    print "llq 1\nqubit q"
+    for (i = 0; i < n; i++) print "gate x q\ngate x q\ngate h q\ngate z q"
+    print "measure q"
+  }' > "$work/gates-$((groups * 4)).llq"
+done
+input="$work/gates-4096.llq"
+"$cli" to-qir "$input" -o "$work/output.ll"
+"$cli" opt --passes=cancel-x --verify-each --time-passes "$input" -o "$work/optimized.llq"
+"$cli" to-qir "$work/optimized.llq" -o "$work/output.ll"
+```
+
+The original baseline used Lean 4.36.0 on macOS 27.2.1 arm64. Wall times are
+medians, and RSS values are the highest per-process peaks reported by
+`wait4` across the five samples.
+
+| Input | Gates before → after | Convert (ms / MiB) | Optimize and convert (ms / MiB) |
+| --- | ---: | ---: | ---: |
+| Bell | 2 → 2 | 42.30 / 37.50 | 83.64 / 37.45 |
+| Generated | 1,024 → 512 | 49.02 / 38.34 | 95.73 / 38.06 |
+| Generated | 4,096 → 2,048 | 109.20 / 39.91 | 182.34 / 39.25 |
+
+On the 4,096-gate input, the median times were 34.239 ms for parsing and
+checking, 32.330 ms for canonical input validation, 0.076 ms for
+`cancel-x`, and 10.274 ms for post-pass verification. QPY import of Bell
+with Qiskit 2.6.3 took 481.40 ms. Starting the selected Python interpreter
+and running `from qiskit import qpy` took 473.04 ms when measured separately.
+
+After the checker began buffering consecutive gates, a separate run on the
+same platform measured `opt --passes=cancel-x --time-passes -` with one qubit
+and repeated `gate x q` lines. The table shows the median of five samples
+after one warm-up. Both columns are CLI stage timings.
+
+| Gate count | Parse and check (ms) | Canonical input validation (ms) |
+| ---: | ---: | ---: |
+| 4,096 | 3.41 | 4.12 |
+| 32,768 | 25.47 | 32.88 |
+| 98,304 | 64.21 | 83.41 |
 
 ## Meaning and verification in Lean
 
@@ -255,6 +359,8 @@ open LLVQM.IR
 #check LLVQM.IR.Module.evaluate_readout
 #check LLVQM.IR.Module.realizable_of_lower
 #check LLVQM.IR.Module.lower_toQIR
+#check LLVQM.IR.Pass.preservesCircuit
+#check LLVQM.IR.Pass.preservesReadout
 #check Call.ofMachine_matrix
 #check gate_reducePi
 #check Bell.lower

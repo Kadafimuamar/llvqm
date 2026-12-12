@@ -1,13 +1,19 @@
 import LLVQM
-import Lean.Data.Json
+import LLVQM.IR.Diagnostics
+import LLVQM.IR.Passes
 
 open LLVQM
 
 private def usage := "LLVQM IR (.llq) and quantum circuit transpiler\n" ++
-  "Usage: llvqm (inspect-ir | to-ir | to-qir | to-qasm | to-qiskit | inspect-qasm | inspect-qir) " ++
-  "[--from ir|qasm|qir] [--bind NAME=ANGLE] [--legacy-qir] INPUT [-o OUTPUT]\n" ++
-  "Use - for standard input. Output defaults to standard output.\n" ++
-  "to-ir accepts .llq, .ll and .qasm. Use --from for streams. inspect-llq aliases inspect-ir."
+  "Usage: llvqm (inspect-ir | to-ir | to-qir | to-qasm | to-qiskit) " ++
+  "[--from ir|qir|qasm|qiskit] [--bind NAME=ANGLE] [--legacy-qir] INPUT [-o OUTPUT]\n" ++
+  "       llvqm verify INPUT\n" ++
+  "       llvqm opt [--passes=PIPELINE] [--verify-each] [--time-passes]\n" ++
+  "                 [--print-ir-before-all] [--print-ir-after-all] INPUT [-o OUTPUT]\n" ++
+  "       llvqm opt --print-passes\n" ++
+  "verify and opt accept LLQ input. PIPELINE is a comma-separated list of passes.\n" ++
+  "Formats: .llq (IR), .ll (QIR), .qasm (OpenQASM 3), .qpy (Qiskit).\n" ++
+  "Use - for standard input and --from for non-IR streams. Output defaults to standard output."
 
 private def inspectIR (p : IR.Program) : String := Id.run do
   let features (fs : List IR.Feature) :=
@@ -26,72 +32,203 @@ private def inspectIR (p : IR.Program) : String := Id.run do
       c.args.map IR.Angle.render ++ c.wires.map toString))
   return String.intercalate "\n" (lines.push s!"readout: {p.outputs}").toList ++ "\n"
 
+private inductive Format where
+  | ir | qir | qasm | qiskit
+  deriving BEq
+
+private def Format.parse : String → Option Format
+  | "ir" | "llq" => some .ir
+  | "qir" => some .qir
+  | "qasm" => some .qasm
+  | "qiskit" | "qpy" => some .qiskit
+  | _ => none
+
+private def Format.ofPath (path : String) : Option Format :=
+  if path.endsWith ".llq" then some .ir
+  else if path.endsWith ".ll" then some .qir
+  else if path.endsWith ".qasm" then some .qasm
+  else if path.endsWith ".qpy" then some .qiskit
+  else none
+
+private inductive Command where
+  | inspect (format : Format)
+  | convert (target : Format)
+
+private def Command.parse : String → Option Command
+  | "inspect-ir" | "inspect-llq" => some (.inspect .ir)
+  | "inspect-qir" => some (.inspect .qir)
+  | "inspect-qasm" => some (.inspect .qasm)
+  | "to-ir" | "to-llq" => some (.convert .ir)
+  | "to-qir" => some (.convert .qir)
+  | "to-qasm" => some (.convert .qasm)
+  | "to-qiskit" => some (.convert .qiskit)
+  | _ => none
+
+private def Command.sourceFormat (cmd : Command) (input : String) : Format :=
+  match cmd with
+  | .inspect format => format
+  | .convert _ => (Format.ofPath input).getD .ir
+
 private structure Options where
-  format : Option String := none
+  format : Option Format := none
   bindings : IR.Bindings := []
   reader : QIR.ReadMode := .strict
 
 private def options (o : Options) : List String → Except String (Options × List String)
-  | "--from" :: f :: rest => do
-    unless o.format.isNone && ["ir", "qir", "qasm"].contains f do throw usage
-    options {o with format := some f} rest
+  | "--from" :: name :: rest => do
+    let some format := Format.parse name | throw usage
+    unless o.format.isNone do throw usage
+    options {o with format := some format} rest
   | "--bind" :: pair :: rest => do
     let [name, value] := pair.splitOn "=" | throw "expected --bind NAME=ANGLE"
     options {o with bindings := (name, value) :: o.bindings} rest
   | "--legacy-qir" :: rest => options {o with reader := .legacy} rest
   | args => .ok (o, args)
 
-private def inputFormat (mode input : String) : String :=
-  if mode == "inspect-ir" || mode == "inspect-llq" || input.endsWith ".llq" then "ir"
-  else if mode == "to-ir" then
-    if input.endsWith ".ll" then "qir" else if input.endsWith ".qasm" then "qasm" else "ir"
-  else if mode == "to-qir" || mode == "inspect-qasm" then "qasm"
-  else "qir"
+private def validateOptions (cmd : Command) (format : Format) (o : Options) : Except String Unit := do
+  if o.reader == .legacy && format != .qir then throw "--legacy-qir requires QIR input"
+  if !o.bindings.isEmpty then
+    match cmd with
+    | .convert target =>
+      unless format == .ir && target != .ir do
+        throw "--bind requires LLQ input and an external output format"
+    | .inspect _ => throw "--bind requires a conversion"
 
-private def qiskit (p : Program) : String :=
-  let (program, outputs) := OpenQASM.encodeWithReadout p
-  (Lean.Json.mkObj [("qasm", .str program.render), ("outputs", Lean.toJson outputs)]).compress ++ "\n"
+private def checked (result : Except String α) : IO α :=
+  IO.ofExcept (result.mapError IO.userError)
 
-private def translate (mode format source : String) (o : Options) : Except String String := do
-  if o.reader == .legacy && format != "qir" then throw "--legacy-qir requires QIR input"
-  if !o.bindings.isEmpty && !(format == "ir" && ["to-qasm", "to-qir", "to-qiskit"].contains mode)
-    then throw "--bind is only available when compiling LLVQM IR"
-  match mode, format with
-  | "inspect-ir", "ir" | "inspect-llq", "ir" => return inspectIR (← fromIR source).program
-  | "to-ir", "ir" => return toIR (← fromIR source)
-  | "to-ir", "qir" => qirToIR source o.reader
-  | "to-ir", "qasm" => openQASMToIR source
-  | "to-qir", "ir" => irToQIR source o.bindings
-  | "to-qasm", "ir" => irToOpenQASM source o.bindings
-  | "to-qiskit", "ir" => return qiskit (← (← fromIR source).lower o.bindings)
-  | "to-qir", "qasm" => openQASMToQIR source
-  | "to-qasm", "qir" => qirToOpenQASM source o.reader
-  | "to-qiskit", "qir" => return qiskit (← fromQIR source o.reader)
-  | "inspect-qasm", "qasm" => return reprStr (← fromOpenQASM source).circuit ++ "\n"
-  | "inspect-qir", "qir" => return reprStr (← fromQIR source o.reader).circuit ++ "\n"
-  | _, _ => throw usage
+private def textInput (input : ByteArray) : Except String String := do
+  let some source := String.fromUTF8? input | throw "expected UTF-8 text input"
+  return source
+
+private def loadIR (format : Format) (input : ByteArray) (o : Options) : IO IR.Module :=
+  match format with
+  | .ir => checked (textInput input >>= fromIR)
+  | .qasm => checked (textInput input >>= OpenQASM.readIR)
+  | .qir => checked (textInput input >>= (QIR.readIR · o.reader))
+  | .qiskit => Qiskit.readIR input
+
+private def emitIR (cmd : Command) (m : IR.Module) (o : Options) : IO ByteArray := do
+  match cmd with
+  | .inspect _ => return (inspectIR m.program).toUTF8
+  | .convert .ir => return (toIR m).toUTF8
+  | .convert .qasm => return (← checked (m.toOpenQASM o.bindings)).render.toUTF8
+  | .convert .qir => return (← checked (m.toQIR o.bindings)).render.toUTF8
+  | .convert .qiskit => Qiskit.writeIR m o.bindings
+
+private def readInput (path : String) : IO ByteArray :=
+  if path == "-" then do (← IO.getStdin).readBinToEnd else IO.FS.readBinFile path
+
+private def writeOutput (path : Option String) (data : ByteArray) : IO Unit := do
+  if let some path := path then IO.FS.writeBinFile path data
+  else
+    let out ← IO.getStdout
+    out.write data
+    out.flush
+
+private structure OptOptions where
+  input : Option String := none
+  output : Option String := none
+  passes : Option (List IR.Pass) := none
+  verifyEach : Bool := false
+  timePasses : Bool := false
+  printBefore : Bool := false
+  printAfter : Bool := false
+
+private def optOptions (o : OptOptions) : List String → Except String OptOptions
+  | [] => .ok o
+  | "-o" :: path :: rest => do
+    unless o.output.isNone do throw "duplicate -o"
+    optOptions {o with output := some path} rest
+  | "--verify-each" :: rest => optOptions {o with verifyEach := true} rest
+  | "--time-passes" :: rest => optOptions {o with timePasses := true} rest
+  | "--print-ir-before-all" :: rest => optOptions {o with printBefore := true} rest
+  | "--print-ir-after-all" :: rest => optOptions {o with printAfter := true} rest
+  | arg :: rest => do
+    if let some pipeline := arg.dropPrefix? "--passes=" then
+      unless o.passes.isNone do throw "duplicate --passes"
+      optOptions {o with passes := some (← IR.Pass.parsePipeline pipeline.toString)} rest
+    else
+      if arg != "-" && arg.startsWith "-" then throw s!"unknown opt option '{arg}'"
+      unless o.input.isNone do throw "expected just one LLQ input"
+      optOptions {o with input := some arg} rest
+
+private def timed (enabled : Bool) (stage : String) (work : Unit → IO α) : IO α := do
+  if !enabled then return ← work ()
+  let start ← IO.monoNanosNow
+  try work () finally
+    let ns := (← IO.monoNanosNow) - start
+    IO.eprintln s!"{stage}: {ns} ns"
+
+private def runPipeline (m : IR.Module) (o : OptOptions) : IO IR.Module := do
+  let passes := o.passes.getD []
+  let mut p := m.program
+  let mut verified := m
+  let mut stage := "output"
+  for pass in passes, i in [:passes.length] do
+    stage := s!"pass {i + 1} ({pass.name})"
+    if o.printBefore then IO.eprint s!"IR before {stage}\n{p.render}"
+    p ← timed o.timePasses stage fun _ => pure (pass.run p)
+    if o.printAfter then IO.eprint s!"IR after {stage}\n{p.render}"
+    if o.verifyEach then
+      verified ← timed o.timePasses s!"verify after {stage}" fun _ =>
+        checked (p.validate.mapError (s!"{stage}: " ++ ·))
+  if o.verifyEach || passes.isEmpty then return verified
+  timed o.timePasses "verify output" fun _ =>
+    checked (p.validate.mapError (s!"after {stage}: " ++ ·))
+
+private def processLLQ (input : String) (opt : Option OptOptions) : IO UInt32 := do
+  let timing := opt.any (·.timePasses)
+  try
+    let source ← timed timing "read input" fun _ => do checked (textInput (← readInput input))
+    let result ← timed timing "parse and check input" fun _ => pure (IR.readWithDiagnostics source)
+    let program ← match result with
+      | .ok program => pure program
+      | .error error =>
+        IO.eprintln s!"{input}:{error.line}: error: {error.message}"
+        return 1
+    let m ← timed timing "verify canonical input" fun _ => checked program.validate
+    if let some o := opt then
+      let output ← runPipeline m o
+      timed timing "write output" fun _ => writeOutput o.output output.render.toUTF8
+    return 0
+  catch err =>
+    IO.eprintln s!"{input}: error: {err}"
+    return 1
+
+private def runOpt (args : List String) : IO UInt32 := do
+  if args == ["--print-passes"] then
+    for pass in IR.Pass.all do IO.println pass.name
+    return 0
+  match optOptions {} args with
+  | .ok o =>
+    let some input := o.input | IO.eprintln usage; return 2
+    processLLQ input (some o)
+  | .error error => IO.eprintln s!"opt: error: {error}"; return 2
 
 def main (args : List String) : IO UInt32 := do
-  if args == ["--help"] || args == ["-h"] then
+  if args == ["--help"] || args == ["-h"] || args == ["verify", "--help"] || args == ["opt", "--help"] then
     IO.println usage
     return 0
   let mode :: files := args | IO.eprintln usage; return 2
+  if mode == "verify" then
+    let [input] := files | IO.eprintln usage; return 2
+    if input != "-" && input.startsWith "-" then IO.eprintln usage; return 2
+    return ← processLLQ input none
+  if mode == "opt" then return ← runOpt files
+  let some cmd := Command.parse mode | IO.eprintln usage; return 2
   let .ok (o, input :: rest) := options {} files | IO.eprintln usage; return 2
   unless rest.isEmpty || (rest matches ["-o", _]) do
     IO.eprintln usage
     return 2
-  let format := o.format.getD (inputFormat mode input)
+  let format := o.format.getD (cmd.sourceFormat input)
   try
-    let source ← if input == "-" then (← IO.getStdin).readToEnd else IO.FS.readFile input
-    match translate mode format source o with
-    | .error msg =>
-      IO.eprintln s!"{input}: {msg}"
-      return 1
-    | .ok text =>
-      match rest with
-      | ["-o", path] => IO.FS.writeFile path text
-      | _ => IO.print text
-      return 0
+    checked (validateOptions cmd format o)
+    let source ← readInput input
+    let ir ← loadIR format source o
+    let output ← emitIR cmd ir o
+    writeOutput (rest[1]?) output
+    return 0
   catch err =>
-    IO.eprintln s!"llvqm: {err}"
+    IO.eprintln s!"{input}: {err}"
     return 1

@@ -162,6 +162,17 @@ inductive Elaborates : Program → List Line → Program → Prop
   | nil (p) : Elaborates p [] p
   | cons {p q r l ls} : Step p l q → Elaborates q ls r → Elaborates p (l :: ls) r
 
+private def elaborateGate (p : Program) (s : String) (xs : List String) :
+    Except String {c // Fits p s xs c} := do
+  let some g := Gate.all.find? (·.name == s) | throw s!"unknown gate: {s}"
+  let some a := (xs.take g.parameters).mapM (angle? p.params) | throw s!"invalid angle for {s}"
+  let some w := (xs.drop g.parameters).mapM (address p) | throw s!"unknown wire for {s}"
+  let c : Call := ⟨g, a, w⟩
+  if h : Operands p s c ∧ (xs.take g.parameters).mapM (angle? p.params) = some a ∧
+      (xs.drop g.parameters).mapM (address p) = some w then
+    return ⟨c, ⟨h.1, fieldsOf_map angle_sound h.2.1, fieldsOf_map address_sound h.2.2⟩⟩
+  throw s!"invalid operands or gate after measurement: {s}"
+
 def elaborate (p : Program) (l : Line) : Except String { q // Step p l q } :=
   match l with
   | .theory s => do
@@ -198,27 +209,45 @@ def elaborate (p : Program) (l : Line) : Except String { q // Step p l q } :=
     if h : p.decl ∧ p.fresh s then return ⟨_, .qubit _ _ h.1 h.2⟩
     throw s!"invalid qubit declaration: {s}"
   | .gate s xs => do
-    let some g := Gate.all.find? (·.name == s) | throw s!"unknown gate: {s}"
-    let some a := (xs.take g.parameters).mapM (angle? p.params) | throw s!"invalid angle for {s}"
-    let some w := (xs.drop g.parameters).mapM (address p) | throw s!"unknown wire for {s}"
-    let c : Call := ⟨g, a, w⟩
-    if h : Operands p s c ∧ (xs.take g.parameters).mapM (angle? p.params) = some a ∧
-        (xs.drop g.parameters).mapM (address p) = some w then
-      return ⟨_, .gate p s xs c ⟨h.1, fieldsOf_map angle_sound h.2.1,
-        fieldsOf_map address_sound h.2.2⟩⟩
-    throw s!"invalid operands or gate after measurement: {s}"
+    let c ← elaborateGate p s xs
+    return ⟨_, .gate p s xs c.val c.property⟩
   | .measure s => do
     let some i := address p s | throw s!"unknown measurement: {s}"
     if h : address p s = some i ∧ i ∉ p.outputs then return ⟨_, .measure _ _ _ (address_sound h.1) h.2⟩
     throw s!"duplicate measurement: {s}"
 
-def scan (p : Program) (ls : List Line) : Except String { q // Elaborates p ls q } :=
+private def Program.withPendingGates (p : Program) : List Call → Program
+  | [] => p
+  | c :: cs => { p with code := p.code ++ (c :: cs).reverse }
+
+private theorem Program.withPendingGates_cons (p : Program) (c : Call) (cs : List Call) :
+    p.withPendingGates (c :: cs) =
+      { p.withPendingGates cs with code := (p.withPendingGates cs).code ++ [c] } := by
+  cases cs <;> simp [Program.withPendingGates, List.reverse_cons, List.append_assoc]
+
+/-- Buffer consecutive gates in reverse order and assemble the gate list once
+    at the next distinct statement. The result retains the original derivation. -/
+private def scanPending (p : Program) (pending : List Call) (index : Nat) (ls : List Line) :
+    Except (Nat × String) { q // Elaborates (p.withPendingGates pending) ls q } :=
   match ls with
-  | [] => .ok ⟨p, .nil p⟩
+  | [] => .ok ⟨_, .nil _⟩
+  | .gate s xs :: rest => do
+    let c ← (elaborateGate p s xs).mapError (index, ·)
+    let r ← scanPending p (c.val :: pending) (index + 1) rest
+    have fit : Fits (p.withPendingGates pending) s xs c.val := by
+      cases pending <;> exact c.property
+    return ⟨r.val, .cons (.gate _ _ _ _ fit) (p.withPendingGates_cons c.val pending ▸ r.property)⟩
   | l :: rest => do
-    let q ← elaborate p l
-    let r ← scan q.val rest
+    let q ← (elaborate (p.withPendingGates pending) l).mapError (index, ·)
+    let r ← scanPending q.val [] (index + 1) rest
     return ⟨r.val, .cons q.property r.property⟩
+
+/-- Report the zero-based statement index on elaboration failure. -/
+def scanWithIndex (p : Program) (ls : List Line) :
+    Except (Nat × String) { q // Elaborates p ls q } := scanPending p [] 0 ls
+
+def scan (p : Program) (ls : List Line) : Except String { q // Elaborates p ls q } :=
+  (scanWithIndex p ls).mapError Prod.snd
 
 def Valid (ls : List Line) (p : Program) : Prop :=
   Elaborates {} ls p ∧ ∀ c ∈ p.code, ∀ f ∈ c.needs, p.provides f

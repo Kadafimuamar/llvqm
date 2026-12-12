@@ -11,9 +11,18 @@ path = "examples/bell.llq"
 name = "rotationsSource"
 path = "examples/rotations.llq"
 
+[[input_file]]
+name = "qiskitBridgeSource"
+path = "LLVQM/Qiskit/bridge.py"
+
 [[lean_lib]]
 name = "LLVQM"
 globs = ["LLVQM", "LLVQM.IR", "LLVQM.IR.Verified", "LLVQM.Quantum", "LLVQM.LLQ"]
+
+[[lean_lib]]
+name = "QiskitAdapter"
+roots = ["LLVQM.Qiskit"]
+needs = ["qiskitBridgeSource"]
 
 # Only the proofs that embed these inputs need to be re-elaborated.
 [[lean_lib]]
@@ -28,7 +37,7 @@ root = "Main"
 [[lean_exe]]
 name = "tests"
 root = "Tests"
-needs = ["LLVQM"]
+needs = ["LLVQM", "llvqm"]
 
 [[require]]
 name = "mathlib"

@@ -180,10 +180,10 @@ theorem qir_probability (p : Program) (out : List Bool) :
   rw [QIR.lower_encode]
   rfl
 
-theorem openQASM_probability (s : OpenQASM.Program) (out : List Bool) :
-    (s.toQIR >>= QIR.Module.lower).map (fun p => probability p out) =
-      s.lower.map (fun p => probability p out) := by
-  rw [s.lower_toQIR]
+theorem ir_probability (m : IR.Module) (bindings : IR.Bindings) (out : List Bool) :
+    (m.toQIR bindings >>= QIR.Module.lower).map (fun p => probability p out) =
+      (m.lower bindings).map (fun p => probability p out) := by
+  rw [m.lower_toQIR]
 
 namespace Bell
 

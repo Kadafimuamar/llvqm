@@ -1,14 +1,16 @@
 """Verify both sources, compile for a fixed IBM snapshot and run only local Aer jobs."""
 
 import hashlib
+import io
 import json
 from importlib.metadata import version
+import os
 from pathlib import Path
 import subprocess
 import sys
 
 import numpy as np
-from qiskit import QuantumCircuit, qasm3
+from qiskit import QuantumCircuit, qasm3, qpy
 from qiskit.quantum_info import Operator, Statevector
 from qiskit.transpiler import generate_preset_pass_manager
 from qiskit_aer import AerSimulator
@@ -16,9 +18,15 @@ from qiskit_ibm_runtime.fake_provider import FakeTorino
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+CLI = ROOT / ".lake/build/bin/llvqm"
 SHOTS = 4096
 TRANSPILE_SEED = 22
 EXPECTED = {"00": 0.5, "01": 0.0, "10": 0.0, "11": 0.5}
+
+
+def convert(*args, source):
+    return subprocess.check_output([CLI, *args, "-"], input=source,
+                                   env={**os.environ, "LLVQM_PYTHON": sys.executable})
 
 
 def verified_sources():
@@ -28,13 +36,13 @@ def verified_sources():
     for args in (["build", "LLVQM.Quantum", "llvqm"],
                  ["env", "lean", "-DwarningAsError=true", str(HERE / "Verify.lean")]):
         subprocess.run(["lake", *args], cwd=ROOT, stdout=sys.stderr, check=True)
-    cli = ROOT / ".lake/build/bin/llvqm"
     for path, data in inputs.items():
         if data != path.read_bytes():
             raise RuntimeError(f"{path} changed during verification")
-        # Exercise the actual text readers in addition to the AST proof.
-        ir = subprocess.check_output([cli, "to-qir", "-"], input=data)
-        if subprocess.check_output([cli, "to-qasm", "-"], input=ir) != data:
+        # Exercise the text readers in addition to the LLQ certificate.
+        ir = convert("to-ir", "--from", "qasm", source=data)
+        qir = convert("to-qir", source=ir)
+        if convert("to-qasm", "--from", "qir", source=qir) != data:
             raise ValueError(f"LLVQM text round trip failed for {path.name}")
     return {path.stem: data for path, data in inputs.items()}
 
@@ -103,9 +111,10 @@ def main():
         "transpiler_seed": TRANSPILE_SEED,
         "layouts": [],
     }
-    circuits = {name: qasm3.loads(data.decode("utf-8")) for name, data in sources.items()}
-    references = {name: Operator(c.remove_final_measurements(inplace=False))
-                  for name, c in circuits.items()}
+    circuits = {name: qpy.load(io.BytesIO(convert("to-qiskit", "--from", "qasm", source=data)))[0]
+                for name, data in sources.items()}
+    references = {name: Operator(qasm3.loads(data.decode("utf-8")).remove_final_measurements(inplace=False))
+                  for name, data in sources.items()}
     for index, pair in enumerate([(0, 1), best]):
         pm = generate_preset_pass_manager(
             backend=backend, initial_layout=list(pair), optimization_level=1, seed_transpiler=TRANSPILE_SEED
