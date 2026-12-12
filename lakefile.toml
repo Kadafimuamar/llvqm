@@ -1,0 +1,21 @@
+name = "llvqm"
+version = "0.1.0"
+defaultTargets = ["LLVQM", "llvqm"]
+testDriver = "tests"
+
+[[lean_lib]]
+name = "LLVQM"
+globs = ["LLVQM", "LLVQM.Quantum"]
+
+[[lean_exe]]
+name = "llvqm"
+root = "Main"
+
+[[lean_exe]]
+name = "tests"
+root = "Tests"
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4.git"
+rev = "v4.36.0"
