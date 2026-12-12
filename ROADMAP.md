@@ -23,7 +23,7 @@ Build LLVQM into a compiler framework that takes quantum circuits from import th
 
 **Every standard pass requires a Lean proof of semantic preservation.** For every model satisfying the input coefficient theory, the original and optimized circuits must have the same circuit matrix, including global phase, and the same weight for each ordered measurement outcome. [Exact semantics](LLVQM/IR/Backend.lean) · [Circuit and measurement semantics](LLVQM/IR/Semantics.lean)
 
-The first standard pass, `cancel-x`, removes pairs of adjacent `x` gates on the same qubit. The Lean proof lifts `X² = I` to circuits of arbitrary width and proves that the full circuit matrix, qubits, coefficient theory, and measurement order are preserved. [Pass proofs](LLVQM/IR/PassProofs.lean)
+The standard passes `cancel-x`, `cancel-cx`, and `cancel-ccx` remove identical adjacent pairs with the same ordered operands. The Lean proofs lift each involution law to circuits of arbitrary width and preserve the full circuit matrix, qubits, coefficient theory, and measurement order. [Pass proofs](LLVQM/IR/PassProofs.lean)
 
 The build checks pass proofs. The CLI checks the structure and coefficient requirements of its input and output and can verify the result after each pass. Optimization preserves symbolic angles. The existing output backends select a complex model and bind parameter values. [Structural verification](LLVQM/IR.lean) · [Lean proof checks](LLVQM/IR/Verified.lean) · [Numerical lowering](LLVQM/Lowering.lean)
 
@@ -53,6 +53,28 @@ The first release baseline uses the Bell circuit and generated circuits with 1,0
 Track total compilation time, peak memory, output gate count, two-qubit gate count, and circuit depth. For hardware-targeted comparisons, use the same circuits, gate set, and connectivity constraints. Set numerical targets after confirming that the baseline is reproducible.
 
 The current structural verifier prints and reparses the IR. Measure larger circuits and longer pipelines to see whether this round trip or IR construction dominates the cost, then use the results to prioritize performance work. [Current verifier](LLVQM/IR.lean)
+
+## Large-scale circuit experiments and rewrite discovery
+
+The Shor 21 pilot reached 6,116 gates, and greedy scheduling matched exhaustive search on all five inputs under a four-pass budget. The next program scales both the circuits and the choices available to the optimizer. It measures the benefit of discovering new rewrite rules separately from the benefit of learning when to apply them. [Complex-circuit pilot](experiments/pass-ordering-complex/README.md)
+
+### Generate a reproducible corpus
+
+- Import Qiskit, OpenQASM, and QIR circuits from MQT Bench and Qiskit Benchpress under explicit Apache-2.0 or MIT terms. Pin source artifacts, preserve per-input notices, and record import coverage and simulation budgets. Grow from a small import pilot to 1,000 circuits and then 10,000. Develop a one-million-gate stress subset as the importer and verifier scale. [Corpus design](corpus/README.md)
+- Include clean and deliberately redundant variants of Shor 21, modular arithmetic, inverse QFT, and layered Clifford+T circuits. Generate optimization challenges with overlapping rewrites and sequences whose benefit appears several steps later. Keep clean and padded pairs together so they can measure both recovery of injected redundancy and improvements on ordinary inputs.
+- Split training, development, and final evaluation by circuit family and source lineage. Keep all variants of a base circuit in the same split, deduplicate canonical LLQ, and freeze the final evaluation manifest before training or selecting rules. Record source hashes and pinned generation and import settings so each `.llq` can be reproduced.
+
+### Generate and certify rewrite rules
+
+- Mine frequently occurring local gate windows from training circuits and enumerate alternate short sequences over the same wires. Start with windows of two to six gates on up to four wires. Group candidates by exact local semantics where supported, canonicalize wire names and side conditions, and deduplicate before sending candidates to Lean. Initial families include inverse cancellation, commutation, exact angle folding, and reversible gate simplification. Compare learned prioritization of candidate windows and replacements with bounded enumeration at the same proof budget.
+- Generate Lean proof obligations for each candidate. Record the ordered operand pattern, replacement, parameter and wire conditions, and proof status. Reuse checked proof templates and a lifting theorem that embeds the local equality into arbitrary circuits. The proof must preserve the full operator including global phase, coefficient requirements, and ordered readout. The matcher must enforce every side condition used in the proof. [Standard pass guarantees](#guarantees-for-standard-passes)
+- Keep candidate search and training outside the trusted compiler. Admit rules to experimental optimization only after Lean accepts the proof. Use the Mathlib-free CI job for the core checker and its use by the optimizer, and the separate Mathlib workflow for the exact semantics model and its connection to the checker. Require reproducible held-out gains within a compile-time and memory budget before promoting rules to a default pipeline. Report unique candidates, accepted proofs, and promoted rules for each family. [Core CI](.github/workflows/ci.yml) · [Semantics CI](.github/workflows/semantics.yml)
+
+### Run and compare optimization campaigns
+
+- Start with 10,000 circuit, policy, and seed runs. Scale toward 100,000 runs and thousands of distinct rule candidates. Make runs sharded and resumable with a manifest that records the tool and rule-set revisions, cost function, seeds, resource limits, selected rewrites, and before and after metrics.
+- Compare fixed, greedy, beam-search, and learned policies with the same rule set and search budget. Compare the existing and generated rule sets under the same policies to attribute gains. Use exhaustive search on small instances to measure the gap to an optimum. Report results by circuit family and size, including end-to-end compile time, peak memory, gate count, logical depth, and two-qubit cost after lowering to a fixed basis.
+- Run whole-circuit simulation only at sizes where it is tractable. Validate large outputs through the composition of certified rewrites and structural checks. Use local simulation and fixed IBM hardware models for target-specific comparisons. Keep a small deterministic corpus and rule catalog in CI, with larger runs tracked by their campaign manifests.
 
 ## Proposed later milestones
 

@@ -1,0 +1,4621 @@
+{
+  "schema_version": 1,
+  "configuration": {
+    "dataset_seed": 1729,
+    "training_seeds": [
+      11,
+      22,
+      33
+    ],
+    "per_category": 12,
+    "episodes": 384,
+    "learning_rate": 0.05,
+    "pass_budget": 2,
+    "passes": [
+      "cancel-x",
+      "cancel-cx"
+    ],
+    "cost_weights": {
+      "gates": 1.0,
+      "two_qubit_gates": 2.0,
+      "depth": 1.0,
+      "pass_penalty": 0.1
+    },
+    "algorithm": "linear-reinforce",
+    "reward_scale": 32.0,
+    "patterns": {
+      "train": {
+        "x-first": [
+          "CXC",
+          [
+            1,
+            2,
+            1
+          ]
+        ],
+        "cx-first": [
+          "XCX",
+          [
+            1,
+            2,
+            1
+          ]
+        ],
+        "tie": [
+          "XC",
+          [
+            2,
+            2
+          ]
+        ],
+        "stop": [
+          "XCX",
+          [
+            1,
+            1,
+            1
+          ]
+        ]
+      },
+      "evaluation": {
+        "x-first": [
+          "CXCXC",
+          [
+            1,
+            2,
+            2,
+            2,
+            1
+          ]
+        ],
+        "cx-first": [
+          "XCXCX",
+          [
+            1,
+            2,
+            2,
+            2,
+            1
+          ]
+        ],
+        "tie": [
+          "XCXC",
+          [
+            2,
+            2,
+            2,
+            2
+          ]
+        ],
+        "stop": [
+          "XCXCX",
+          [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        ]
+      }
+    }
+  },
+  "runtime": {
+    "optimizer": "llvqm (Lean 4.36.0, 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9)",
+    "optimizer_sha256": "73647242c84153f62e9b3a9fac648c5b6950bdeea16628c5ed7aed5876ef0575",
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "platform": "macOS-27.2.1-arm64-arm-64bit"
+  },
+  "corpus": {
+    "train": [
+      {
+        "case": "train/x-first/0",
+        "category": "x-first",
+        "sha256": "09d9056b369d96a001255bcaf99b3859e0571618f856dd31df7a3115f9cf7b57"
+      },
+      {
+        "case": "train/x-first/1",
+        "category": "x-first",
+        "sha256": "3819397f54823488536d6100aeb0220e30f07017aecc498bd59dde6b1e41725a"
+      },
+      {
+        "case": "train/x-first/2",
+        "category": "x-first",
+        "sha256": "01aa7a627b302264865e74c46cac969b0ab636c11c90bc0dfb94cf1e4b781d84"
+      },
+      {
+        "case": "train/x-first/3",
+        "category": "x-first",
+        "sha256": "b6387e70e9d29a5b050418b1a6c21cde1245e5ee47c373fdbda29aae26ef2c1a"
+      },
+      {
+        "case": "train/x-first/4",
+        "category": "x-first",
+        "sha256": "ff2bc33e6b47c38b2136e873ab1e703738418297e913529ba4673e5186d49982"
+      },
+      {
+        "case": "train/x-first/5",
+        "category": "x-first",
+        "sha256": "bc2eff83f7640f2ef5100fe6f41260842fb6260921e15d855e8d23546a34a1f4"
+      },
+      {
+        "case": "train/x-first/6",
+        "category": "x-first",
+        "sha256": "90f674389b656352d3e3b0f270ab3946867467471cf2df67574f60b70dc19383"
+      },
+      {
+        "case": "train/x-first/7",
+        "category": "x-first",
+        "sha256": "82e3c13323956fd6c9f962701077b4cfdfb083574518cb55269b3aaebfece9f0"
+      },
+      {
+        "case": "train/x-first/8",
+        "category": "x-first",
+        "sha256": "a4556c7ef291ce5a277d66bdfb2ab9dc49348154fee72f99ad8a5c96721bec52"
+      },
+      {
+        "case": "train/x-first/9",
+        "category": "x-first",
+        "sha256": "4707f56215bd37cc253b17c6136fbe3bd180aed5514354d40bea64e039dd17c2"
+      },
+      {
+        "case": "train/x-first/10",
+        "category": "x-first",
+        "sha256": "b0b93514dbb5edd55d7aa1dc2aae1034fcd6e00524eb35cb18734e5ad1be3d02"
+      },
+      {
+        "case": "train/x-first/11",
+        "category": "x-first",
+        "sha256": "46a50ea06e072568167b8301b52befa23f2580f2efbc48d101920d46a2333193"
+      },
+      {
+        "case": "train/cx-first/0",
+        "category": "cx-first",
+        "sha256": "50dc3d72390a24caf7bd82a6b8e4529d3e054e3041cc6b2cff1ff4bbbe08bfc0"
+      },
+      {
+        "case": "train/cx-first/1",
+        "category": "cx-first",
+        "sha256": "ad9655117346ff6b95e61308972693f64236bfa2ac080853897591ed3f9496d3"
+      },
+      {
+        "case": "train/cx-first/2",
+        "category": "cx-first",
+        "sha256": "17c5f90b65eca3d74cc417f780ea4c4605f0a51e1666456f08fbb552c55513f5"
+      },
+      {
+        "case": "train/cx-first/3",
+        "category": "cx-first",
+        "sha256": "a898f4b6d87f573ec4ad0079d44886f70deb1213c4f665531260a3ab14912947"
+      },
+      {
+        "case": "train/cx-first/4",
+        "category": "cx-first",
+        "sha256": "2148c7cbb1540b30b00ba21621169a6e7df0ef61030f48db3d237f9e8d7cb604"
+      },
+      {
+        "case": "train/cx-first/5",
+        "category": "cx-first",
+        "sha256": "00cdcd04b2baf51eb7a38acbd525e12c3a44d08d7e91842c0d8a92fd192d88a5"
+      },
+      {
+        "case": "train/cx-first/6",
+        "category": "cx-first",
+        "sha256": "c3be9873a04c745d29932ce2de03f844333cecb6852de230611cc74d89a5ee0d"
+      },
+      {
+        "case": "train/cx-first/7",
+        "category": "cx-first",
+        "sha256": "186faaae314ec41ef23804e12eb0d0a6b268bb7bef8f10c95051d41b5185d546"
+      },
+      {
+        "case": "train/cx-first/8",
+        "category": "cx-first",
+        "sha256": "4022f6bf06b0a4eede64ac5073620fede0d516d1e9bae8d9119aa6bb2be1b6e9"
+      },
+      {
+        "case": "train/cx-first/9",
+        "category": "cx-first",
+        "sha256": "54f0a8049fea39698c8657f5a2cad0abbdf072a897a3ec12f055bf02b430e9ea"
+      },
+      {
+        "case": "train/cx-first/10",
+        "category": "cx-first",
+        "sha256": "e835680ad7d16824b687c7f7e77abc5419ecf4e3a441e767b6d0b1672813df6c"
+      },
+      {
+        "case": "train/cx-first/11",
+        "category": "cx-first",
+        "sha256": "ad2372bb8d79f56461d0780403f78f645cb17bee3d048d561c69fe1d9bd03296"
+      },
+      {
+        "case": "train/tie/0",
+        "category": "tie",
+        "sha256": "f6d66e300987820b9e458b8ba91d165b9a464c110c0de027fbc21ef8d1972d93"
+      },
+      {
+        "case": "train/tie/1",
+        "category": "tie",
+        "sha256": "e31ccde9615e9e8613ee320ec4ca9f38193357da1664cd16d783a188f5a92b18"
+      },
+      {
+        "case": "train/tie/2",
+        "category": "tie",
+        "sha256": "e344903f4b2bbb30ddf38b11bb900a5dead31fd9ed951820ec15c11554df0788"
+      },
+      {
+        "case": "train/tie/3",
+        "category": "tie",
+        "sha256": "f85d76b28082236410519c51f331ce7f0bf34ec7f099d81a130dd61e8349db02"
+      },
+      {
+        "case": "train/tie/4",
+        "category": "tie",
+        "sha256": "8f8e4094c5db49de53659eeadbb3b6871cf059d8b301738faab3db932a858e3a"
+      },
+      {
+        "case": "train/tie/5",
+        "category": "tie",
+        "sha256": "2b52fda68bd8853a8ebec608cee2fb15ce392d782ca61444132422f93f1abefd"
+      },
+      {
+        "case": "train/tie/6",
+        "category": "tie",
+        "sha256": "1ec0aa3d73239df3707049d8e69422e8b41073b46eee9e65115cb8796ed9c07f"
+      },
+      {
+        "case": "train/tie/7",
+        "category": "tie",
+        "sha256": "27fa48fb10d76360bd3274419826ef5f41e6a30c4cb948c6e445c9cb3aace293"
+      },
+      {
+        "case": "train/tie/8",
+        "category": "tie",
+        "sha256": "c293542b3fa11875f5df87f3fbb9df86de92ec86f3138fc28500bb76d7a6b190"
+      },
+      {
+        "case": "train/tie/9",
+        "category": "tie",
+        "sha256": "8085b91da4d569b660e3291bb51bb07f2935c74505cb213d35a2bb4d42337e18"
+      },
+      {
+        "case": "train/tie/10",
+        "category": "tie",
+        "sha256": "540a58ac2f575fc7ff61e36a0726beee7911a08ceb5cdeed9e113337d90723bf"
+      },
+      {
+        "case": "train/tie/11",
+        "category": "tie",
+        "sha256": "ac1f76e074a1cb753040e253d1352b23ce124987703b8ea9f9a11302cce23e23"
+      },
+      {
+        "case": "train/stop/0",
+        "category": "stop",
+        "sha256": "1fc73fbe52618d890fdd2366567ca87d4b72c64f9a8f33de45b3f539d0c73a6a"
+      },
+      {
+        "case": "train/stop/1",
+        "category": "stop",
+        "sha256": "9e53ace8195f85222b345917954df2a2cc91fbc46ec6d84f24a1e6758498017c"
+      },
+      {
+        "case": "train/stop/2",
+        "category": "stop",
+        "sha256": "f20bff5251c7ce529cee90faca16955c3c68b9d312fbdff4d550a063f7f7a4b0"
+      },
+      {
+        "case": "train/stop/3",
+        "category": "stop",
+        "sha256": "af690f2a9bdb3ea4422ab92dab7c939cacd20a29700ea1666f072dcacb428796"
+      },
+      {
+        "case": "train/stop/4",
+        "category": "stop",
+        "sha256": "b713090a9e697dbc7c40743c0935844938deaee18fe13a40e527368c007c6783"
+      },
+      {
+        "case": "train/stop/5",
+        "category": "stop",
+        "sha256": "6d9721fe0e19a379147845c5a6d8ef266058d253b0a7f8e88eee62e6f199af74"
+      },
+      {
+        "case": "train/stop/6",
+        "category": "stop",
+        "sha256": "2998afa481aff59ebef78317eb676bcd220ab5bec2c27be0015108d8a25ab592"
+      },
+      {
+        "case": "train/stop/7",
+        "category": "stop",
+        "sha256": "3709ae60024c1f9e8884ab3031dd41148e8e166c8527df5869d05d0c4dbd1e96"
+      },
+      {
+        "case": "train/stop/8",
+        "category": "stop",
+        "sha256": "a0cbbb8f6b659d9a497996b82a39e0e8ad39e9908b882b909e0466bec931680c"
+      },
+      {
+        "case": "train/stop/9",
+        "category": "stop",
+        "sha256": "0b8685bbf38a068ea22d23d952478bd7a76ab5ef29fdc87c28eec8c460a232c4"
+      },
+      {
+        "case": "train/stop/10",
+        "category": "stop",
+        "sha256": "2a148861b3fd92ea8704eae94aa1c3117c356d2ddd2e7e46a4b9637aba566325"
+      },
+      {
+        "case": "train/stop/11",
+        "category": "stop",
+        "sha256": "871e1e266d6314778d004877019507c9c258182e39c95fe2440e1376bf4d040c"
+      }
+    ],
+    "evaluation": [
+      {
+        "case": "evaluation/x-first/0",
+        "category": "x-first",
+        "sha256": "fbf7ce9d6fbd82cd7e267599f00bda6361077d5eaa96595019275b81f40efb6e"
+      },
+      {
+        "case": "evaluation/x-first/1",
+        "category": "x-first",
+        "sha256": "a36182fc07706ca1099c501a1325f049deeb6a7ab25ff05db71934238a35e519"
+      },
+      {
+        "case": "evaluation/x-first/2",
+        "category": "x-first",
+        "sha256": "da5382184f9b0547fcda6aa8124c680487aa00e4588b27b57086f153bdf2ddcc"
+      },
+      {
+        "case": "evaluation/x-first/3",
+        "category": "x-first",
+        "sha256": "e29ad9e8b674dd6ea8d40dd7dc9ef76853ed5f7921ffa9248e1384a4d2fb744c"
+      },
+      {
+        "case": "evaluation/x-first/4",
+        "category": "x-first",
+        "sha256": "6a86b1321b4febb2fc7807fdbb8c85e0b0f95e9417125f1f436f9482af5e736f"
+      },
+      {
+        "case": "evaluation/x-first/5",
+        "category": "x-first",
+        "sha256": "04ac59f534926732fbcddc47bf6123aa454d77e43c4147fa75b33133e568df06"
+      },
+      {
+        "case": "evaluation/x-first/6",
+        "category": "x-first",
+        "sha256": "1820357527c3fd960af62ae991bdf6948d7aa5ec13ef00bc6d4f22517fc5862a"
+      },
+      {
+        "case": "evaluation/x-first/7",
+        "category": "x-first",
+        "sha256": "c44e63ffef39f9138015cd321fbe57156376d866089fdc27f03171a8e6116d9a"
+      },
+      {
+        "case": "evaluation/x-first/8",
+        "category": "x-first",
+        "sha256": "7ed2c8b734406231fba325b261e5ca348b296a1139bb6750ad32ff79d4b3bf1e"
+      },
+      {
+        "case": "evaluation/x-first/9",
+        "category": "x-first",
+        "sha256": "d8ad42ffc99f86833b91e813fac88d1f13375b0d2713991eb0a73a2e3ee9c893"
+      },
+      {
+        "case": "evaluation/x-first/10",
+        "category": "x-first",
+        "sha256": "920a69d78f2feb1973fd1b8334ba2915d18dceaa2ea761cb406f88251c9a5101"
+      },
+      {
+        "case": "evaluation/x-first/11",
+        "category": "x-first",
+        "sha256": "1c90d103da2d00b4a1e148b87571c69d5a1e8c6423818d0cde140b5582040bb8"
+      },
+      {
+        "case": "evaluation/cx-first/0",
+        "category": "cx-first",
+        "sha256": "5f98c407f20d38b65e8a9c639efb33e32657121e8c8b44c3b825eebf80a953d9"
+      },
+      {
+        "case": "evaluation/cx-first/1",
+        "category": "cx-first",
+        "sha256": "7580e5c833a9cef1da3b1ae934ec17b21898aebea9c8deeadbe054a7a8d9acf8"
+      },
+      {
+        "case": "evaluation/cx-first/2",
+        "category": "cx-first",
+        "sha256": "22e97120fb934673818d4a65c5ddd677081967104e985f7914b266523f308933"
+      },
+      {
+        "case": "evaluation/cx-first/3",
+        "category": "cx-first",
+        "sha256": "a2c1fb3ff8e67d3dc2ca9ccb09c92c9061708b6261048ecba3530ae152591c5f"
+      },
+      {
+        "case": "evaluation/cx-first/4",
+        "category": "cx-first",
+        "sha256": "98a882c8bf6959f7d6a097b922eea0c5a130b13c7054e9ba1d1ff69b65b0a8b6"
+      },
+      {
+        "case": "evaluation/cx-first/5",
+        "category": "cx-first",
+        "sha256": "7cf87461ae37d17946684ac61b5fcdf837907fd9e12e6d0b190a8545e84124de"
+      },
+      {
+        "case": "evaluation/cx-first/6",
+        "category": "cx-first",
+        "sha256": "1a217dacf4602ae9a650fb3638c063734d18cc279ef25d6809720561e4e97ade"
+      },
+      {
+        "case": "evaluation/cx-first/7",
+        "category": "cx-first",
+        "sha256": "3d2719482ce04279fb2af2e9c0912aaf0c9b49918c91493f11656ed45103dc2a"
+      },
+      {
+        "case": "evaluation/cx-first/8",
+        "category": "cx-first",
+        "sha256": "563be3467fa042b6e5549ba16afb80da6cef8428a3ca0d34a572429affd39f3e"
+      },
+      {
+        "case": "evaluation/cx-first/9",
+        "category": "cx-first",
+        "sha256": "a726965ecd921f8bd416f0020d0aec493dd5e6df1a471909285bb3c153ebf581"
+      },
+      {
+        "case": "evaluation/cx-first/10",
+        "category": "cx-first",
+        "sha256": "6bc58bbd17d213dca1dfd5b96afcb49b18de2aca6042e2af3234ea57c30d2912"
+      },
+      {
+        "case": "evaluation/cx-first/11",
+        "category": "cx-first",
+        "sha256": "1d5df8e1964fda7c93eeb3e0d502b0e2197ed8eff86160bc44b732c940d9b19e"
+      },
+      {
+        "case": "evaluation/tie/0",
+        "category": "tie",
+        "sha256": "75c79ade756a96fecfc8249b278f412b1e893dcf6cea70afa0e30daef54e576e"
+      },
+      {
+        "case": "evaluation/tie/1",
+        "category": "tie",
+        "sha256": "c144213c99214d8c03fad6cfed6602f5c4e87119dee243e2db47a5f1ff3a39a6"
+      },
+      {
+        "case": "evaluation/tie/2",
+        "category": "tie",
+        "sha256": "446928a896ebe9d18fc391677733e5dc798806195032fb638773caa24e6304fd"
+      },
+      {
+        "case": "evaluation/tie/3",
+        "category": "tie",
+        "sha256": "1f77f7cac6925c4f91566da7ff15057eb9c2e9795f4d24c3faf100c05a11cf98"
+      },
+      {
+        "case": "evaluation/tie/4",
+        "category": "tie",
+        "sha256": "6d8970dcd54b366822dac32537ab6efdad50b0a7634a42e51772e6e857a5bac4"
+      },
+      {
+        "case": "evaluation/tie/5",
+        "category": "tie",
+        "sha256": "e1e72540264276b9dabec893babe998a04ae5906397bb126938835cc1de217ab"
+      },
+      {
+        "case": "evaluation/tie/6",
+        "category": "tie",
+        "sha256": "078910f98e3321f8bd545d1522d13ab18d3d48f9eb4c76220616e6e31c42849c"
+      },
+      {
+        "case": "evaluation/tie/7",
+        "category": "tie",
+        "sha256": "9cbcfd26f0af8626c1d29ea5f955b009016a5fbf6e450cc996f087a71b1bd73d"
+      },
+      {
+        "case": "evaluation/tie/8",
+        "category": "tie",
+        "sha256": "c9f2188e1aeb76b382675a29b0d2f1f01e9188630dffa73c01b2c064a5c23146"
+      },
+      {
+        "case": "evaluation/tie/9",
+        "category": "tie",
+        "sha256": "727901755a0cc0a7e39e26d4a252715afb3f8f213c0d35227232ca9664ac7dbe"
+      },
+      {
+        "case": "evaluation/tie/10",
+        "category": "tie",
+        "sha256": "cc82e305855d991bcce62026b63106b83749403d02ecb7f4eee7f52c0dcde47a"
+      },
+      {
+        "case": "evaluation/tie/11",
+        "category": "tie",
+        "sha256": "3f68b6179454cf21c8b052230bf8f770727f7250f1ca385408a7d26728696205"
+      },
+      {
+        "case": "evaluation/stop/0",
+        "category": "stop",
+        "sha256": "a497983a7321c22515c1e8e415eec5ec863f82a73a9c23fdb1fc7806a8341d80"
+      },
+      {
+        "case": "evaluation/stop/1",
+        "category": "stop",
+        "sha256": "284b0982bac911cba9a9961f7d13f7e62ed7e6c208ba67e4126ba4236ed910c0"
+      },
+      {
+        "case": "evaluation/stop/2",
+        "category": "stop",
+        "sha256": "8d2f2b077c179ef88b7b0569b7c355651e5bc3d713ea6ff7a96e0cf8173011ff"
+      },
+      {
+        "case": "evaluation/stop/3",
+        "category": "stop",
+        "sha256": "75f9d2556705dbe97cb53cd94b11863afe3b5b2a236f6065d4c6ac567b4c92d2"
+      },
+      {
+        "case": "evaluation/stop/4",
+        "category": "stop",
+        "sha256": "e0ab49daab2ef538fdd2ece9b725d3425b116b3356dead7308a1b7715d0f7417"
+      },
+      {
+        "case": "evaluation/stop/5",
+        "category": "stop",
+        "sha256": "f23ab629b8d8b66801453242610e043acfa72d7510bd17107b7119c6bf5406cb"
+      },
+      {
+        "case": "evaluation/stop/6",
+        "category": "stop",
+        "sha256": "c10c0508658d0d264e15bb6d94a9e178b053c7d35a632f8e009ad1a127181530"
+      },
+      {
+        "case": "evaluation/stop/7",
+        "category": "stop",
+        "sha256": "37824416d2c01f77a4f79aff6425d5b2f3833061bbcb335d1137d6f5d4814d05"
+      },
+      {
+        "case": "evaluation/stop/8",
+        "category": "stop",
+        "sha256": "57a81dc3f292910cbc4490fce96e931966ee16ff4f870c38a8d05f20239c03d5"
+      },
+      {
+        "case": "evaluation/stop/9",
+        "category": "stop",
+        "sha256": "17ea1d555a03c175cd9d3b2b8e24b37ad271a3d6e68a730d16a2294125965e2f"
+      },
+      {
+        "case": "evaluation/stop/10",
+        "category": "stop",
+        "sha256": "a95ca055bfc58166d1d74707eef954c15871197a96f43e7cb21f4f01a1b31fc2"
+      },
+      {
+        "case": "evaluation/stop/11",
+        "category": "stop",
+        "sha256": "fc2c2bc6856628663e9ae3c7d0adc8e8133c672eb3398ddfe97f3c84479dbd6e"
+      }
+    ]
+  },
+  "training": [
+    {
+      "seed": 11,
+      "policy_weights": [
+        [
+          -0.5827517321317328,
+          -0.25847437125868183,
+          -0.04893413023833047,
+          -0.19020591183950536,
+          -0.0037982208106348073,
+          -0.03743567260609377,
+          -0.11057570006681129,
+          -0.47409339154261,
+          -0.5684114110704729,
+          -0.41193116896280235,
+          -0.1771587819217313,
+          -0.18809979060829948,
+          -0.04697897307074733,
+          -0.051294638934880885,
+          -0.559918012034704,
+          -0.5721115072983545
+        ],
+        [
+          -0.30329291809013603,
+          -0.13026461199090422,
+          0.1293166281836403,
+          -0.24019908154450503,
+          0.008845391807312386,
+          -0.04598411932005293,
+          0.29129284869637045,
+          -0.5932906394824415,
+          0.7467657842427783,
+          0.560782488367542,
+          0.2548397200759942,
+          0.23997449309193972,
+          0.0411591945320595,
+          0.09390588379165435,
+          0.6938428433432019,
+          0.7491482623803817
+        ],
+        [
+          0.8860446502218684,
+          0.38873898324958606,
+          -0.08038249794530984,
+          0.43040499338401034,
+          -0.005047170996677579,
+          0.08341979192614672,
+          -0.18071714862955915,
+          1.0673840310250515,
+          -0.17835437317230543,
+          -0.14885131940473995,
+          -0.07768093815426283,
+          -0.05187470248364024,
+          0.005819778538687814,
+          -0.04261124485677351,
+          -0.13392483130849767,
+          -0.17703675508202696
+        ]
+      ],
+      "mean_training_return": 18.91223958333333
+    },
+    {
+      "seed": 22,
+      "policy_weights": [
+        [
+          -0.42572968458850824,
+          -0.19198646392564786,
+          -0.16836929420066044,
+          -0.012147384637738573,
+          -0.022635265506282806,
+          -0.0029926943116705663,
+          -0.3984751812435146,
+          -0.029319867829713058,
+          -0.46408924233561005,
+          -0.33244096288204866,
+          -0.1289485342868995,
+          -0.16469964614794425,
+          -0.04458314174171472,
+          -0.037546531875476755,
+          -0.44538218938480945,
+          -0.4676066946413592
+        ],
+        [
+          0.7869058938682809,
+          0.35473373867555863,
+          0.3494724997285416,
+          -0.015447747931339087,
+          0.04719764638026503,
+          -0.0033520641864265067,
+          0.8276572834356337,
+          -0.039084430863940485,
+          -0.3158883429691058,
+          -0.2501741214824132,
+          -0.08523143202373354,
+          -0.1280556198281147,
+          -0.03791612341697357,
+          -0.034600898827279,
+          -0.32474916670612475,
+          -0.3147975769735838
+        ],
+        [
+          -0.36117620927977256,
+          -0.16274727474991074,
+          -0.18110320552788112,
+          0.027595132569077654,
+          -0.02456238087398223,
+          0.006344758498097073,
+          -0.4291821021921191,
+          0.06840429869365354,
+          0.7799775853047165,
+          0.582615084364462,
+          0.21417996631063319,
+          0.2927552659760589,
+          0.08249926515868823,
+          0.07214743070275573,
+          0.770131356090935,
+          0.7824042716149437
+        ]
+      ],
+      "mean_training_return": 18.82708333333333
+    },
+    {
+      "seed": 33,
+      "policy_weights": [
+        [
+          -0.42140051730212685,
+          -0.1805896273176906,
+          -0.14507937939596077,
+          -0.023402994421875514,
+          -0.018539753797853276,
+          -0.008907670912184133,
+          -0.3597125063665317,
+          -0.064077164777528,
+          -0.484756065943637,
+          -0.3356510161002551,
+          -0.1250381513094014,
+          -0.17227947609727431,
+          -0.045699959246402216,
+          -0.03632101681059522,
+          -0.4508092867873937,
+          -0.48876992959731536
+        ],
+        [
+          0.6952041130561702,
+          0.2987855702745507,
+          0.3140112459651739,
+          -0.029150529517595204,
+          0.04045004568960438,
+          -0.0114108061354181,
+          0.7782953103262744,
+          -0.08220898998158377,
+          -0.28342491756801286,
+          -0.20874312598243772,
+          -0.05365378420538082,
+          -0.12924217079843361,
+          -0.04997566909792166,
+          0.0013995311243353789,
+          -0.2643158570524712,
+          -0.28088049040408997
+        ],
+        [
+          -0.2738035957540433,
+          -0.11819594295686,
+          -0.16893186656921283,
+          0.05255352393947072,
+          -0.021910291891751112,
+          0.020318477047602233,
+          -0.418582803959742,
+          0.1462861547591118,
+          0.7681809835116498,
+          0.544394142082693,
+          0.17869193551478213,
+          0.30152164689570804,
+          0.09567562834432396,
+          0.03492148568625986,
+          0.7151251438398647,
+          0.7696504200014054
+        ]
+      ],
+      "mean_training_return": 17.394270833333334
+    }
+  ],
+  "runs": {
+    "stop": {
+      "mean_cost": 30.208333333333332,
+      "mean_passes": 0.0,
+      "median_elapsed_ms": 0.008812500000000001,
+      "cases": [
+        {
+          "case": "evaluation/x-first/0",
+          "cost": 24.0,
+          "gates": 8,
+          "two_qubit_gates": 4,
+          "depth": 8,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.03025
+        },
+        {
+          "case": "evaluation/x-first/1",
+          "cost": 32.0,
+          "gates": 10,
+          "two_qubit_gates": 6,
+          "depth": 10,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.012583
+        },
+        {
+          "case": "evaluation/x-first/2",
+          "cost": 40.0,
+          "gates": 12,
+          "two_qubit_gates": 8,
+          "depth": 12,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.011375
+        },
+        {
+          "case": "evaluation/x-first/3",
+          "cost": 48.0,
+          "gates": 14,
+          "two_qubit_gates": 10,
+          "depth": 14,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.01025
+        },
+        {
+          "case": "evaluation/x-first/4",
+          "cost": 24.0,
+          "gates": 8,
+          "two_qubit_gates": 4,
+          "depth": 8,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.01375
+        },
+        {
+          "case": "evaluation/x-first/5",
+          "cost": 32.0,
+          "gates": 10,
+          "two_qubit_gates": 6,
+          "depth": 10,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.00875
+        },
+        {
+          "case": "evaluation/x-first/6",
+          "cost": 36.0,
+          "gates": 12,
+          "two_qubit_gates": 6,
+          "depth": 12,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.008958
+        },
+        {
+          "case": "evaluation/x-first/7",
+          "cost": 36.0,
+          "gates": 14,
+          "two_qubit_gates": 4,
+          "depth": 14,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.0095
+        },
+        {
+          "case": "evaluation/x-first/8",
+          "cost": 24.0,
+          "gates": 8,
+          "two_qubit_gates": 4,
+          "depth": 8,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.00725
+        },
+        {
+          "case": "evaluation/x-first/9",
+          "cost": 32.0,
+          "gates": 10,
+          "two_qubit_gates": 6,
+          "depth": 10,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.008
+        },
+        {
+          "case": "evaluation/x-first/10",
+          "cost": 36.0,
+          "gates": 12,
+          "two_qubit_gates": 6,
+          "depth": 12,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.008958
+        },
+        {
+          "case": "evaluation/x-first/11",
+          "cost": 48.0,
+          "gates": 14,
+          "two_qubit_gates": 10,
+          "depth": 14,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.010708
+        },
+        {
+          "case": "evaluation/cx-first/0",
+          "cost": 24.0,
+          "gates": 8,
+          "two_qubit_gates": 4,
+          "depth": 8,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.00725
+        },
+        {
+          "case": "evaluation/cx-first/1",
+          "cost": 28.0,
+          "gates": 10,
+          "two_qubit_gates": 4,
+          "depth": 10,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.008208
+        },
+        {
+          "case": "evaluation/cx-first/2",
+          "cost": 32.0,
+          "gates": 12,
+          "two_qubit_gates": 4,
+          "depth": 12,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.008791
+        },
+        {
+          "case": "evaluation/cx-first/3",
+          "cost": 40.0,
+          "gates": 14,
+          "two_qubit_gates": 6,
+          "depth": 14,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.011125
+        },
+        {
+          "case": "evaluation/cx-first/4",
+          "cost": 24.0,
+          "gates": 8,
+          "two_qubit_gates": 4,
+          "depth": 8,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.008791
+        },
+        {
+          "case": "evaluation/cx-first/5",
+          "cost": 28.0,
+          "gates": 10,
+          "two_qubit_gates": 4,
+          "depth": 10,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.008
+        },
+        {
+          "case": "evaluation/cx-first/6",
+          "cost": 32.0,
+          "gates": 12,
+          "two_qubit_gates": 4,
+          "depth": 12,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.010667
+        },
+        {
+          "case": "evaluation/cx-first/7",
+          "cost": 40.0,
+          "gates": 14,
+          "two_qubit_gates": 6,
+          "depth": 14,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.009791
+        },
+        {
+          "case": "evaluation/cx-first/8",
+          "cost": 24.0,
+          "gates": 8,
+          "two_qubit_gates": 4,
+          "depth": 8,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.00725
+        },
+        {
+          "case": "evaluation/cx-first/9",
+          "cost": 32.0,
+          "gates": 10,
+          "two_qubit_gates": 6,
+          "depth": 10,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.00875
+        },
+        {
+          "case": "evaluation/cx-first/10",
+          "cost": 36.0,
+          "gates": 12,
+          "two_qubit_gates": 6,
+          "depth": 12,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.008916
+        },
+        {
+          "case": "evaluation/cx-first/11",
+          "cost": 44.0,
+          "gates": 14,
+          "two_qubit_gates": 8,
+          "depth": 14,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.010208
+        },
+        {
+          "case": "evaluation/tie/0",
+          "cost": 24.0,
+          "gates": 8,
+          "two_qubit_gates": 4,
+          "depth": 8,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.012625
+        },
+        {
+          "case": "evaluation/tie/1",
+          "cost": 28.0,
+          "gates": 10,
+          "two_qubit_gates": 4,
+          "depth": 10,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.008125
+        },
+        {
+          "case": "evaluation/tie/2",
+          "cost": 40.0,
+          "gates": 12,
+          "two_qubit_gates": 8,
+          "depth": 12,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.009541
+        },
+        {
+          "case": "evaluation/tie/3",
+          "cost": 36.0,
+          "gates": 14,
+          "two_qubit_gates": 4,
+          "depth": 14,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.009417
+        },
+        {
+          "case": "evaluation/tie/4",
+          "cost": 24.0,
+          "gates": 8,
+          "two_qubit_gates": 4,
+          "depth": 8,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.007417
+        },
+        {
+          "case": "evaluation/tie/5",
+          "cost": 28.0,
+          "gates": 10,
+          "two_qubit_gates": 4,
+          "depth": 10,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.007875
+        },
+        {
+          "case": "evaluation/tie/6",
+          "cost": 36.0,
+          "gates": 12,
+          "two_qubit_gates": 6,
+          "depth": 12,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.00875
+        },
+        {
+          "case": "evaluation/tie/7",
+          "cost": 40.0,
+          "gates": 14,
+          "two_qubit_gates": 6,
+          "depth": 14,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.011667
+        },
+        {
+          "case": "evaluation/tie/8",
+          "cost": 24.0,
+          "gates": 8,
+          "two_qubit_gates": 4,
+          "depth": 8,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.0075
+        },
+        {
+          "case": "evaluation/tie/9",
+          "cost": 32.0,
+          "gates": 10,
+          "two_qubit_gates": 6,
+          "depth": 10,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.00825
+        },
+        {
+          "case": "evaluation/tie/10",
+          "cost": 40.0,
+          "gates": 12,
+          "two_qubit_gates": 8,
+          "depth": 12,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.012959
+        },
+        {
+          "case": "evaluation/tie/11",
+          "cost": 44.0,
+          "gates": 14,
+          "two_qubit_gates": 8,
+          "depth": 14,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.010875
+        },
+        {
+          "case": "evaluation/stop/0",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.00725
+        },
+        {
+          "case": "evaluation/stop/1",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.007833
+        },
+        {
+          "case": "evaluation/stop/2",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.008708
+        },
+        {
+          "case": "evaluation/stop/3",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.009375
+        },
+        {
+          "case": "evaluation/stop/4",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.007042
+        },
+        {
+          "case": "evaluation/stop/5",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.008
+        },
+        {
+          "case": "evaluation/stop/6",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.008709
+        },
+        {
+          "case": "evaluation/stop/7",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.009375
+        },
+        {
+          "case": "evaluation/stop/8",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.007375
+        },
+        {
+          "case": "evaluation/stop/9",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.008
+        },
+        {
+          "case": "evaluation/stop/10",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.008834
+        },
+        {
+          "case": "evaluation/stop/11",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [],
+          "reward": 0.0,
+          "elapsed_ms": 0.009458
+        }
+      ]
+    },
+    "cancel-x_then_cancel-cx": {
+      "mean_cost": 6.375,
+      "mean_passes": 2.0,
+      "median_elapsed_ms": 64.0968545,
+      "cases": [
+        {
+          "case": "evaluation/x-first/0",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 62.3485
+        },
+        {
+          "case": "evaluation/x-first/1",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 64.113167
+        },
+        {
+          "case": "evaluation/x-first/2",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 63.533542
+        },
+        {
+          "case": "evaluation/x-first/3",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 47.8,
+          "elapsed_ms": 66.18675
+        },
+        {
+          "case": "evaluation/x-first/4",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 65.986958
+        },
+        {
+          "case": "evaluation/x-first/5",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 65.959
+        },
+        {
+          "case": "evaluation/x-first/6",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 63.909333
+        },
+        {
+          "case": "evaluation/x-first/7",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 65.852208
+        },
+        {
+          "case": "evaluation/x-first/8",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 65.96175
+        },
+        {
+          "case": "evaluation/x-first/9",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 63.513834
+        },
+        {
+          "case": "evaluation/x-first/10",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 65.644542
+        },
+        {
+          "case": "evaluation/x-first/11",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 47.8,
+          "elapsed_ms": 65.828125
+        },
+        {
+          "case": "evaluation/cx-first/0",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 19.8,
+          "elapsed_ms": 64.369292
+        },
+        {
+          "case": "evaluation/cx-first/1",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 71.638
+        },
+        {
+          "case": "evaluation/cx-first/2",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 68.285667
+        },
+        {
+          "case": "evaluation/cx-first/3",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 63.808584
+        },
+        {
+          "case": "evaluation/cx-first/4",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 19.8,
+          "elapsed_ms": 64.404
+        },
+        {
+          "case": "evaluation/cx-first/5",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 65.863834
+        },
+        {
+          "case": "evaluation/cx-first/6",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 65.647042
+        },
+        {
+          "case": "evaluation/cx-first/7",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 62.145667
+        },
+        {
+          "case": "evaluation/cx-first/8",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 19.8,
+          "elapsed_ms": 63.0105
+        },
+        {
+          "case": "evaluation/cx-first/9",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 27.799999999999997,
+          "elapsed_ms": 63.806834
+        },
+        {
+          "case": "evaluation/cx-first/10",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 65.45225
+        },
+        {
+          "case": "evaluation/cx-first/11",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 64.080542
+        },
+        {
+          "case": "evaluation/tie/0",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 64.223458
+        },
+        {
+          "case": "evaluation/tie/1",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 62.601625
+        },
+        {
+          "case": "evaluation/tie/2",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 65.712583
+        },
+        {
+          "case": "evaluation/tie/3",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 64.447042
+        },
+        {
+          "case": "evaluation/tie/4",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 61.902625
+        },
+        {
+          "case": "evaluation/tie/5",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 66.542958
+        },
+        {
+          "case": "evaluation/tie/6",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 64.033083
+        },
+        {
+          "case": "evaluation/tie/7",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 62.07075
+        },
+        {
+          "case": "evaluation/tie/8",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 61.306042
+        },
+        {
+          "case": "evaluation/tie/9",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 61.111916
+        },
+        {
+          "case": "evaluation/tie/10",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 55.865458
+        },
+        {
+          "case": "evaluation/tie/11",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 43.8,
+          "elapsed_ms": 54.744791
+        },
+        {
+          "case": "evaluation/stop/0",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 60.412875
+        },
+        {
+          "case": "evaluation/stop/1",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 62.243875
+        },
+        {
+          "case": "evaluation/stop/2",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 71.533834
+        },
+        {
+          "case": "evaluation/stop/3",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 62.457666
+        },
+        {
+          "case": "evaluation/stop/4",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 67.489375
+        },
+        {
+          "case": "evaluation/stop/5",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 66.425875
+        },
+        {
+          "case": "evaluation/stop/6",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 62.812792
+        },
+        {
+          "case": "evaluation/stop/7",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 63.822666
+        },
+        {
+          "case": "evaluation/stop/8",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 63.374625
+        },
+        {
+          "case": "evaluation/stop/9",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 63.91475
+        },
+        {
+          "case": "evaluation/stop/10",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 65.533125
+        },
+        {
+          "case": "evaluation/stop/11",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 64.95025
+        }
+      ]
+    },
+    "cancel-cx_then_cancel-x": {
+      "mean_cost": 7.375,
+      "mean_passes": 2.0,
+      "median_elapsed_ms": 62.4916665,
+      "cases": [
+        {
+          "case": "evaluation/x-first/0",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 15.8,
+          "elapsed_ms": 65.966083
+        },
+        {
+          "case": "evaluation/x-first/1",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 63.6265
+        },
+        {
+          "case": "evaluation/x-first/2",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 62.081959
+        },
+        {
+          "case": "evaluation/x-first/3",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 63.853667
+        },
+        {
+          "case": "evaluation/x-first/4",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 15.8,
+          "elapsed_ms": 68.222083
+        },
+        {
+          "case": "evaluation/x-first/5",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 64.044791
+        },
+        {
+          "case": "evaluation/x-first/6",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 63.064459
+        },
+        {
+          "case": "evaluation/x-first/7",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.799999999999997,
+          "elapsed_ms": 63.4345
+        },
+        {
+          "case": "evaluation/x-first/8",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 15.8,
+          "elapsed_ms": 63.143166
+        },
+        {
+          "case": "evaluation/x-first/9",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 62.347125
+        },
+        {
+          "case": "evaluation/x-first/10",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 63.50625
+        },
+        {
+          "case": "evaluation/x-first/11",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 63.589791
+        },
+        {
+          "case": "evaluation/cx-first/0",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 62.29625
+        },
+        {
+          "case": "evaluation/cx-first/1",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 62.531041
+        },
+        {
+          "case": "evaluation/cx-first/2",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.8,
+          "elapsed_ms": 63.09525
+        },
+        {
+          "case": "evaluation/cx-first/3",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 61.806708
+        },
+        {
+          "case": "evaluation/cx-first/4",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 62.052625
+        },
+        {
+          "case": "evaluation/cx-first/5",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 62.726292
+        },
+        {
+          "case": "evaluation/cx-first/6",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.8,
+          "elapsed_ms": 61.939666
+        },
+        {
+          "case": "evaluation/cx-first/7",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 61.603625
+        },
+        {
+          "case": "evaluation/cx-first/8",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 64.2275
+        },
+        {
+          "case": "evaluation/cx-first/9",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 63.262334
+        },
+        {
+          "case": "evaluation/cx-first/10",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 61.810834
+        },
+        {
+          "case": "evaluation/cx-first/11",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 43.8,
+          "elapsed_ms": 61.156584
+        },
+        {
+          "case": "evaluation/tie/0",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 62.127625
+        },
+        {
+          "case": "evaluation/tie/1",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 62.859166
+        },
+        {
+          "case": "evaluation/tie/2",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 60.239708
+        },
+        {
+          "case": "evaluation/tie/3",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 61.621583
+        },
+        {
+          "case": "evaluation/tie/4",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 60.8915
+        },
+        {
+          "case": "evaluation/tie/5",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 62.094167
+        },
+        {
+          "case": "evaluation/tie/6",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 61.898833
+        },
+        {
+          "case": "evaluation/tie/7",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 62.337208
+        },
+        {
+          "case": "evaluation/tie/8",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 61.79325
+        },
+        {
+          "case": "evaluation/tie/9",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 62.470041
+        },
+        {
+          "case": "evaluation/tie/10",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 64.328875
+        },
+        {
+          "case": "evaluation/tie/11",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 43.8,
+          "elapsed_ms": 75.073084
+        },
+        {
+          "case": "evaluation/stop/0",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 71.021375
+        },
+        {
+          "case": "evaluation/stop/1",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 63.812167
+        },
+        {
+          "case": "evaluation/stop/2",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 62.513292
+        },
+        {
+          "case": "evaluation/stop/3",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 62.008
+        },
+        {
+          "case": "evaluation/stop/4",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 63.289667
+        },
+        {
+          "case": "evaluation/stop/5",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 62.2575
+        },
+        {
+          "case": "evaluation/stop/6",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 62.137625
+        },
+        {
+          "case": "evaluation/stop/7",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 60.773875
+        },
+        {
+          "case": "evaluation/stop/8",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 61.626708
+        },
+        {
+          "case": "evaluation/stop/9",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 63.456
+        },
+        {
+          "case": "evaluation/stop/10",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 64.036166
+        },
+        {
+          "case": "evaluation/stop/11",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 62.459792
+        }
+      ]
+    },
+    "learned-11": {
+      "mean_cost": 6.375,
+      "mean_passes": 2.0,
+      "median_elapsed_ms": 60.8171665,
+      "cases": [
+        {
+          "case": "evaluation/x-first/0",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 59.64875
+        },
+        {
+          "case": "evaluation/x-first/1",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 62.560708
+        },
+        {
+          "case": "evaluation/x-first/2",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 61.62925
+        },
+        {
+          "case": "evaluation/x-first/3",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 47.8,
+          "elapsed_ms": 60.174292
+        },
+        {
+          "case": "evaluation/x-first/4",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 61.038042
+        },
+        {
+          "case": "evaluation/x-first/5",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 59.796916
+        },
+        {
+          "case": "evaluation/x-first/6",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 61.407167
+        },
+        {
+          "case": "evaluation/x-first/7",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 59.46875
+        },
+        {
+          "case": "evaluation/x-first/8",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 61.252417
+        },
+        {
+          "case": "evaluation/x-first/9",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 61.360333
+        },
+        {
+          "case": "evaluation/x-first/10",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 62.086875
+        },
+        {
+          "case": "evaluation/x-first/11",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 47.8,
+          "elapsed_ms": 60.069667
+        },
+        {
+          "case": "evaluation/cx-first/0",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 19.8,
+          "elapsed_ms": 61.967542
+        },
+        {
+          "case": "evaluation/cx-first/1",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 60.248375
+        },
+        {
+          "case": "evaluation/cx-first/2",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 61.803417
+        },
+        {
+          "case": "evaluation/cx-first/3",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 61.094333
+        },
+        {
+          "case": "evaluation/cx-first/4",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 19.8,
+          "elapsed_ms": 59.968584
+        },
+        {
+          "case": "evaluation/cx-first/5",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 59.783125
+        },
+        {
+          "case": "evaluation/cx-first/6",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 60.300292
+        },
+        {
+          "case": "evaluation/cx-first/7",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 62.420584
+        },
+        {
+          "case": "evaluation/cx-first/8",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 19.8,
+          "elapsed_ms": 60.8055
+        },
+        {
+          "case": "evaluation/cx-first/9",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 27.799999999999997,
+          "elapsed_ms": 60.828833
+        },
+        {
+          "case": "evaluation/cx-first/10",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 60.085
+        },
+        {
+          "case": "evaluation/cx-first/11",
+          "cost": 4.0,
+          "gates": 2,
+          "two_qubit_gates": 0,
+          "depth": 2,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 60.857334
+        },
+        {
+          "case": "evaluation/tie/0",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 60.1335
+        },
+        {
+          "case": "evaluation/tie/1",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 59.65025
+        },
+        {
+          "case": "evaluation/tie/2",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 62.280208
+        },
+        {
+          "case": "evaluation/tie/3",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 61.078917
+        },
+        {
+          "case": "evaluation/tie/4",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 61.013292
+        },
+        {
+          "case": "evaluation/tie/5",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 60.581041
+        },
+        {
+          "case": "evaluation/tie/6",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 60.285458
+        },
+        {
+          "case": "evaluation/tie/7",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 60.604167
+        },
+        {
+          "case": "evaluation/tie/8",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 60.568542
+        },
+        {
+          "case": "evaluation/tie/9",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 61.842833
+        },
+        {
+          "case": "evaluation/tie/10",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 59.921041
+        },
+        {
+          "case": "evaluation/tie/11",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": 43.8,
+          "elapsed_ms": 61.217167
+        },
+        {
+          "case": "evaluation/stop/0",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 62.244833
+        },
+        {
+          "case": "evaluation/stop/1",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 60.986833
+        },
+        {
+          "case": "evaluation/stop/2",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 59.237584
+        },
+        {
+          "case": "evaluation/stop/3",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 60.521084
+        },
+        {
+          "case": "evaluation/stop/4",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 60.524667
+        },
+        {
+          "case": "evaluation/stop/5",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 60.878292
+        },
+        {
+          "case": "evaluation/stop/6",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 61.892083
+        },
+        {
+          "case": "evaluation/stop/7",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 61.168416
+        },
+        {
+          "case": "evaluation/stop/8",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 60.778375
+        },
+        {
+          "case": "evaluation/stop/9",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 61.114292
+        },
+        {
+          "case": "evaluation/stop/10",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 59.4405
+        },
+        {
+          "case": "evaluation/stop/11",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-x",
+            "cancel-cx"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 54.748334
+        }
+      ]
+    },
+    "learned-22": {
+      "mean_cost": 7.375,
+      "mean_passes": 2.0,
+      "median_elapsed_ms": 61.341479,
+      "cases": [
+        {
+          "case": "evaluation/x-first/0",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 15.8,
+          "elapsed_ms": 61.019375
+        },
+        {
+          "case": "evaluation/x-first/1",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 62.64775
+        },
+        {
+          "case": "evaluation/x-first/2",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 61.623416
+        },
+        {
+          "case": "evaluation/x-first/3",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 61.2755
+        },
+        {
+          "case": "evaluation/x-first/4",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 15.8,
+          "elapsed_ms": 60.722042
+        },
+        {
+          "case": "evaluation/x-first/5",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 61.142584
+        },
+        {
+          "case": "evaluation/x-first/6",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 61.661958
+        },
+        {
+          "case": "evaluation/x-first/7",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.799999999999997,
+          "elapsed_ms": 61.038625
+        },
+        {
+          "case": "evaluation/x-first/8",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 15.8,
+          "elapsed_ms": 61.418625
+        },
+        {
+          "case": "evaluation/x-first/9",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 61.663708
+        },
+        {
+          "case": "evaluation/x-first/10",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 62.115041
+        },
+        {
+          "case": "evaluation/x-first/11",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 61.391042
+        },
+        {
+          "case": "evaluation/cx-first/0",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 61.87625
+        },
+        {
+          "case": "evaluation/cx-first/1",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 62.292792
+        },
+        {
+          "case": "evaluation/cx-first/2",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.8,
+          "elapsed_ms": 63.112417
+        },
+        {
+          "case": "evaluation/cx-first/3",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 62.582208
+        },
+        {
+          "case": "evaluation/cx-first/4",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 61.800833
+        },
+        {
+          "case": "evaluation/cx-first/5",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 61.910875
+        },
+        {
+          "case": "evaluation/cx-first/6",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.8,
+          "elapsed_ms": 63.294792
+        },
+        {
+          "case": "evaluation/cx-first/7",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 60.72825
+        },
+        {
+          "case": "evaluation/cx-first/8",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 62.542959
+        },
+        {
+          "case": "evaluation/cx-first/9",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 60.162791
+        },
+        {
+          "case": "evaluation/cx-first/10",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 60.543542
+        },
+        {
+          "case": "evaluation/cx-first/11",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 43.8,
+          "elapsed_ms": 61.31275
+        },
+        {
+          "case": "evaluation/tie/0",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 61.426458
+        },
+        {
+          "case": "evaluation/tie/1",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 63.238209
+        },
+        {
+          "case": "evaluation/tie/2",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 60.814458
+        },
+        {
+          "case": "evaluation/tie/3",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 61.683959
+        },
+        {
+          "case": "evaluation/tie/4",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 62.267084
+        },
+        {
+          "case": "evaluation/tie/5",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 61.95725
+        },
+        {
+          "case": "evaluation/tie/6",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 59.167375
+        },
+        {
+          "case": "evaluation/tie/7",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 61.935541
+        },
+        {
+          "case": "evaluation/tie/8",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 63.251375
+        },
+        {
+          "case": "evaluation/tie/9",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 61.785291
+        },
+        {
+          "case": "evaluation/tie/10",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 59.486
+        },
+        {
+          "case": "evaluation/tie/11",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 43.8,
+          "elapsed_ms": 61.202875
+        },
+        {
+          "case": "evaluation/stop/0",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 61.370208
+        },
+        {
+          "case": "evaluation/stop/1",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 57.622125
+        },
+        {
+          "case": "evaluation/stop/2",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 54.854583
+        },
+        {
+          "case": "evaluation/stop/3",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 54.729083
+        },
+        {
+          "case": "evaluation/stop/4",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 54.873
+        },
+        {
+          "case": "evaluation/stop/5",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 53.798208
+        },
+        {
+          "case": "evaluation/stop/6",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 53.067875
+        },
+        {
+          "case": "evaluation/stop/7",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 52.855625
+        },
+        {
+          "case": "evaluation/stop/8",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 52.44925
+        },
+        {
+          "case": "evaluation/stop/9",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 51.716083
+        },
+        {
+          "case": "evaluation/stop/10",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 51.966208
+        },
+        {
+          "case": "evaluation/stop/11",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 52.057375
+        }
+      ]
+    },
+    "learned-33": {
+      "mean_cost": 7.375,
+      "mean_passes": 2.0,
+      "median_elapsed_ms": 51.318604,
+      "cases": [
+        {
+          "case": "evaluation/x-first/0",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 15.8,
+          "elapsed_ms": 50.886
+        },
+        {
+          "case": "evaluation/x-first/1",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 50.736917
+        },
+        {
+          "case": "evaluation/x-first/2",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 50.758417
+        },
+        {
+          "case": "evaluation/x-first/3",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 50.750708
+        },
+        {
+          "case": "evaluation/x-first/4",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 15.8,
+          "elapsed_ms": 50.596375
+        },
+        {
+          "case": "evaluation/x-first/5",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 49.452542
+        },
+        {
+          "case": "evaluation/x-first/6",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 49.526708
+        },
+        {
+          "case": "evaluation/x-first/7",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.799999999999997,
+          "elapsed_ms": 51.561625
+        },
+        {
+          "case": "evaluation/x-first/8",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 15.8,
+          "elapsed_ms": 50.686625
+        },
+        {
+          "case": "evaluation/x-first/9",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 50.625
+        },
+        {
+          "case": "evaluation/x-first/10",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 50.70925
+        },
+        {
+          "case": "evaluation/x-first/11",
+          "cost": 8.0,
+          "gates": 2,
+          "two_qubit_gates": 2,
+          "depth": 2,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 50.745333
+        },
+        {
+          "case": "evaluation/cx-first/0",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 50.391166
+        },
+        {
+          "case": "evaluation/cx-first/1",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 50.830333
+        },
+        {
+          "case": "evaluation/cx-first/2",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.8,
+          "elapsed_ms": 50.314875
+        },
+        {
+          "case": "evaluation/cx-first/3",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 51.513709
+        },
+        {
+          "case": "evaluation/cx-first/4",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 51.310167
+        },
+        {
+          "case": "evaluation/cx-first/5",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 51.35475
+        },
+        {
+          "case": "evaluation/cx-first/6",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.8,
+          "elapsed_ms": 50.28225
+        },
+        {
+          "case": "evaluation/cx-first/7",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 50.701958
+        },
+        {
+          "case": "evaluation/cx-first/8",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 51.279542
+        },
+        {
+          "case": "evaluation/cx-first/9",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 50.8665
+        },
+        {
+          "case": "evaluation/cx-first/10",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 50.604458
+        },
+        {
+          "case": "evaluation/cx-first/11",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 43.8,
+          "elapsed_ms": 51.777292
+        },
+        {
+          "case": "evaluation/tie/0",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 54.126833
+        },
+        {
+          "case": "evaluation/tie/1",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 53.419583
+        },
+        {
+          "case": "evaluation/tie/2",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 53.907208
+        },
+        {
+          "case": "evaluation/tie/3",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 54.203417
+        },
+        {
+          "case": "evaluation/tie/4",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 52.933125
+        },
+        {
+          "case": "evaluation/tie/5",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 27.8,
+          "elapsed_ms": 53.224375
+        },
+        {
+          "case": "evaluation/tie/6",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 35.8,
+          "elapsed_ms": 51.994667
+        },
+        {
+          "case": "evaluation/tie/7",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 52.995
+        },
+        {
+          "case": "evaluation/tie/8",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 23.8,
+          "elapsed_ms": 50.811292
+        },
+        {
+          "case": "evaluation/tie/9",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 31.799999999999997,
+          "elapsed_ms": 49.990208
+        },
+        {
+          "case": "evaluation/tie/10",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 39.8,
+          "elapsed_ms": 51.327041
+        },
+        {
+          "case": "evaluation/tie/11",
+          "cost": 0.0,
+          "gates": 0,
+          "two_qubit_gates": 0,
+          "depth": 0,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": 43.8,
+          "elapsed_ms": 50.982916
+        },
+        {
+          "case": "evaluation/stop/0",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 51.268458
+        },
+        {
+          "case": "evaluation/stop/1",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 53.607417
+        },
+        {
+          "case": "evaluation/stop/2",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 54.345375
+        },
+        {
+          "case": "evaluation/stop/3",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 54.362125
+        },
+        {
+          "case": "evaluation/stop/4",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 60.600417
+        },
+        {
+          "case": "evaluation/stop/5",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 61.040209
+        },
+        {
+          "case": "evaluation/stop/6",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 61.8805
+        },
+        {
+          "case": "evaluation/stop/7",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 62.529417
+        },
+        {
+          "case": "evaluation/stop/8",
+          "cost": 17.0,
+          "gates": 8,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 62.347042
+        },
+        {
+          "case": "evaluation/stop/9",
+          "cost": 19.0,
+          "gates": 10,
+          "two_qubit_gates": 2,
+          "depth": 5,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 62.9105
+        },
+        {
+          "case": "evaluation/stop/10",
+          "cost": 23.0,
+          "gates": 12,
+          "two_qubit_gates": 2,
+          "depth": 7,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 62.326375
+        },
+        {
+          "case": "evaluation/stop/11",
+          "cost": 27.0,
+          "gates": 14,
+          "two_qubit_gates": 2,
+          "depth": 9,
+          "passes": [
+            "cancel-cx",
+            "cancel-x"
+          ],
+          "reward": -0.2,
+          "elapsed_ms": 62.129375
+        }
+      ]
+    }
+  },
+  "oracle": {
+    "mean_cost": 5.375,
+    "cases": [
+      {
+        "case": "evaluation/x-first/0",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/x-first/1",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/x-first/2",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/x-first/3",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/x-first/4",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/x-first/5",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/x-first/6",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/x-first/7",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/x-first/8",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/x-first/9",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/x-first/10",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/x-first/11",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/cx-first/0",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/cx-first/1",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/cx-first/2",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/cx-first/3",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/cx-first/4",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/cx-first/5",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/cx-first/6",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/cx-first/7",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/cx-first/8",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/cx-first/9",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/cx-first/10",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/cx-first/11",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/tie/0",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/tie/1",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/tie/2",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/tie/3",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/tie/4",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/tie/5",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/tie/6",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/tie/7",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/tie/8",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/tie/9",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/tie/10",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/tie/11",
+        "cost": 0.0
+      },
+      {
+        "case": "evaluation/stop/0",
+        "cost": 17.0
+      },
+      {
+        "case": "evaluation/stop/1",
+        "cost": 19.0
+      },
+      {
+        "case": "evaluation/stop/2",
+        "cost": 23.0
+      },
+      {
+        "case": "evaluation/stop/3",
+        "cost": 27.0
+      },
+      {
+        "case": "evaluation/stop/4",
+        "cost": 17.0
+      },
+      {
+        "case": "evaluation/stop/5",
+        "cost": 19.0
+      },
+      {
+        "case": "evaluation/stop/6",
+        "cost": 23.0
+      },
+      {
+        "case": "evaluation/stop/7",
+        "cost": 27.0
+      },
+      {
+        "case": "evaluation/stop/8",
+        "cost": 17.0
+      },
+      {
+        "case": "evaluation/stop/9",
+        "cost": 19.0
+      },
+      {
+        "case": "evaluation/stop/10",
+        "cost": 23.0
+      },
+      {
+        "case": "evaluation/stop/11",
+        "cost": 27.0
+      }
+    ]
+  },
+  "command": "python -m llvqm_rl.experiment --output experiments/pass-ordering/results.json"
+}

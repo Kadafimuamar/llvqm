@@ -1,0 +1,27 @@
+{
+  "mqt-bench": {
+    "url": "https://pypi.org/project/mqt-bench/2.4.0/",
+    "revision": "2.4.0",
+    "license_spdx": "MIT",
+    "license_file": "licenses/mqt-bench/2.4.0/LICENSE",
+    "license_sha256": "42c32f77c8dcde761998d41ff3c05384dc468dee388866c5876a94966a5f9236",
+    "widths": {
+      "qft": [45, 56],
+      "qaoa": [45, 56],
+      "randomcircuit": [45, 56],
+      "vqe_su2": [100, 111]
+    }
+  },
+  "qiskit-benchpress": {
+    "url": "https://github.com/Qiskit/benchpress",
+    "revision": "4c04b38a53fc231a89f1a6bc9541c1b641ed6dcf",
+    "license_spdx": "Apache-2.0",
+    "license_file": "licenses/qiskit-benchpress/4c04b38/LICENSE.txt",
+    "license_sha256": "217ac15dbcda2782e004f5152886d847988c6367aaa0c4fc8c355363c21bd224",
+    "quantum_volume_widths": [40, 57],
+    "other_paths": [
+      "benchpress/qasm/qft/qft_N100.qasm",
+      "benchpress/qasm/dtc/dtc_100_cx_12345.qasm"
+    ]
+  }
+}

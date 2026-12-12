@@ -15,6 +15,7 @@ structure Ref where
 /-- Constant expressions are evaluated during parsing. -/
 inductive Action where
   | gate (name : String) (angles : List Float) (args : List Ref)
+  | exactGate (name : String) (angles : List IR.Angle) (args : List Ref)
   | reset (target : Ref)
   | barrier (args : List Ref)
   deriving Repr, BEq, Inhabited
@@ -46,12 +47,17 @@ private structure Env where
 
 /-- Charge before materializing registers. Both arms, barrier operands and
 output projections share the same budget as top-level instructions. -/
-private abbrev Expansion := StateT Nat (Except String)
+private structure ExpansionState where
+  remaining : Nat
+  exactCalls : Option (Array IR.Call) := none
+
+private abbrev Expansion := StateT ExpansionState (Except String)
 
 private def reserve (cost : Nat) : Expansion Unit := do
-  let left ← get
-  if cost > left then throw s!"OpenQASM expansion limit exceeded (need {cost}, {left} left)"
-  set (left - cost)
+  let state ← get
+  if cost > state.remaining then
+    throw s!"OpenQASM expansion limit exceeded (need {cost}, {state.remaining} left)"
+  set { state with remaining := state.remaining - cost }
 
 private def Env.declare (env : Env) (kind : Kind) (name : String) (size : Option Nat) :
     Expansion Env := do
@@ -90,15 +96,41 @@ private def Env.resolve (env : Env) (r : Ref) (quantum : Bool) : Except String O
     if i ≥ n then throw s!"{r.name}[{i}] out of range (size {n})"
     return ⟨b.base + i, none, b.kind⟩
 
-private def resolveGate (name : String) (args : List Float) : Except String (Gate × List Float) := do
+private def resolveGate (name : String) (args : List α) (halfPi : α) :
+    Except String (Gate × List α) := do
   match name with
   | "CX" => return (.cx, args)
   | "phase" | "u1" => return (.p, args)
   | "cphase" => return (.cp, args)
-  | "u2" => return (.u3, 1.5707963267948966 :: args)
+  | "u2" => return (.u3, halfPi :: args)
   | _ =>
     let some g := Gate.all.find? (·.name == name) | throw s!"unsupported gate '{name}'"
     return (g, args)
+
+private def Env.expandGate (env : Env) (name : String) (args : List α) (refs : List Ref)
+    (halfPi : α) (half negativeHalf : α → α) (isZero : α → Bool)
+    (make : Gate → List α → List Nat → β) : Expansion (List β) := do
+  let (g, angles) ← resolveGate name args halfPi
+  if angles.length != g.parameters || refs.length != g.arity then
+    throw s!"wrong number of angles or wires for {name}"
+  let ops ← refs.mapM (env.resolve · true)
+  let widths := ops.filterMap (·.width)
+  let n := widths.headD 1
+  unless widths.all (· == n) do throw s!"incompatible register widths for {name}"
+  -- OpenQASM U includes exp(iθ/2). stdgates u3 (and u2 via u3)
+  -- adds exp(-i(θ+φ+λ)/2). LLQ U uses the zero-phase convention.
+  let (gate, offsets) := match g, angles with
+    | .u, [theta, _, _] => (Gate.u, [half theta])
+    | .u3, [_, phi, lam] => (Gate.u, [negativeHalf phi, negativeHalf lam])
+    | _, _ => (g, [])
+  let phases := (offsets.filter (!isZero ·)).map fun a => make .gphase [a] []
+  reserve (n * (phases.length + 1))
+  return (List.range n).flatMap fun i =>
+    let wires := ops.map fun (o : Operand) => if o.width.isSome then o.base + i else o.base
+    phases ++ [make gate angles wires]
+
+private def scaleAngle (k : Rat) (a : IR.Angle) : IR.Angle :=
+  a.map fun term => { term with factor := term.factor * k }
 
 private def Env.expand (env : Env) (act : Action) : Expansion (List Operation) := do
   match act with
@@ -111,24 +143,17 @@ private def Env.expand (env : Env) (act : Action) : Expansion (List Operation) :
     reserve (1 + if refs.isEmpty then env.qubits else (wires.map Operand.size).sum)
     return [.barrier (if refs.isEmpty then List.range env.qubits else wires.flatMap (·.indices))]
   | .gate name args refs =>
-    let (g, angles) ← resolveGate name args
-    if angles.length != g.parameters || refs.length != g.arity then
-      throw s!"wrong number of angles or wires for {name}"
-    let ops ← refs.mapM (env.resolve · true)
-    let widths := ops.filterMap (·.width)
-    let n := widths.headD 1
-    unless widths.all (· == n) do throw s!"incompatible register widths for {name}"
-    -- OpenQASM U includes exp(iθ/2). stdgates u3 (and u2 via u3)
-    -- adds exp(-i(θ+φ+λ)/2). LLQ U uses the zero-phase convention.
-    let (gate, offsets) := match g, angles with
-      | .u, [theta, _, _] => (Gate.u, [theta / 2])
-      | .u3, [_, phi, lam] => (Gate.u, [-phi / 2, -lam / 2])
-      | _, _ => (g, [])
-    let phases := (offsets.filter (· != 0)).map fun a => Operation.gate .gphase [a] []
-    reserve (n * (phases.length + 1))
-    return (List.range n).flatMap fun i =>
-      let wires := ops.map fun (o : Operand) => if o.width.isSome then o.base + i else o.base
-      phases ++ [Operation.gate gate angles wires]
+    if (← get).exactCalls.isSome then throw "expected exact OpenQASM angles"
+    env.expandGate name args refs 1.5707963267948966 (· / 2) (fun a => -a / 2) (· == 0) .gate
+  | .exactGate name args refs =>
+    let calls ← env.expandGate name args refs [⟨1/2, "pi"⟩] (scaleAngle (1/2))
+      (scaleAngle (-1/2)) (List.all · (·.factor == 0)) IR.Call.mk
+    let state ← get
+    let some previous := state.exactCalls | throw "exact OpenQASM requires an LLQ target"
+    set { state with exactCalls := some (previous ++ calls.toArray) }
+    -- Validate the same wire and instruction skeleton as a machine import.
+    -- Only toExactIR can consume this skeleton, and it restores the exact calls.
+    return calls.map fun c => .gate c.gate (List.replicate c.args.length 0) c.wires
 
 private def Env.arm (env : Env) (acts : List Action) : Expansion (List Operation) := do
   return (← acts.mapM env.expand).flatten
@@ -205,10 +230,17 @@ private def Program.expand (p : Program) : Expansion LLVQM.Program := do
 def defaultExpansionLimit : Nat := 100000
 
 def Program.lowerWithLimit (p : Program) (limit : Nat) : Except String LLVQM.Program :=
-  p.expand.run' limit
+  p.expand.run' ⟨limit, none⟩
 
 def Program.lower (p : Program) : Except String LLVQM.Program :=
   p.lowerWithLimit defaultExpansionLimit
+
+def Program.toExactIR (p : Program) : Except String IR.Module := do
+  let (machine, state) ← p.expand.run ⟨defaultExpansionLimit, some #[]⟩
+  let m ← machine.toIR
+  let some calls := state.exactCalls | throw "missing exact OpenQASM calls"
+  unless calls.size == m.program.code.length do throw "inconsistent exact OpenQASM gate trace"
+  { m.program with code := calls.toList : IR.Program }.validate
 
 private def wire (i : Nat) : Ref := ⟨"q", some i⟩
 private def slot (i : Nat) : Ref := ⟨"c", some i⟩

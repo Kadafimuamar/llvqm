@@ -410,7 +410,7 @@ private def testOptimizerCLI : IO Unit := do
   let imported ← run #["to-ir", "--from", "qasm", "-"] (some qasm)
   expect (imported.exitCode == 0) imported.stderr
   let listing ← run #["opt", "--print-passes"] none
-  expect (listing.exitCode == 0 && listing.stdout == "cancel-x\n") "pass list"
+  expect (listing.exitCode == 0 && listing.stdout == "cancel-x\ncancel-cx\ncancel-ccx\n") "pass list"
   let verified ← run #["verify", "-"] (some imported.stdout)
   expect (verified.exitCode == 0 && verified.stdout.isEmpty && verified.stderr.isEmpty) "verify stdin"
 
@@ -452,6 +452,47 @@ private def testOptimizerCLI : IO Unit := do
   let symbolic := "llq 1\nangle t\nqubit q\ngate rz t q\nmeasure q\n"
   let result ← run #["opt", "--passes=cancel-x", "-"] (some symbolic)
   expect (result.exitCode == 0 && result.stdout == symbolic) "symbolic angles survive optimization"
+  let exactQasm := "OPENQASM 3.0; include \"stdgates.inc\"; qubit q; " ++
+    "p(pi/7 + 0.1e-1) q; rz(-3/2) q; U(2*pi, 0, 0) q;"
+  let result ← run #["to-ir", "--from", "qasm", "--exact-qasm", "-"] (some exactQasm)
+  let expected := "llq 1\nqubit q0\ngate p 1/100+pi/7 q0\ngate rz -2 q0\n" ++
+    "gate gphase pi\ngate U 2*pi 0 0 q0\n"
+  expect (result.exitCode == 0 && result.stdout == expected) s!"exact OpenQASM {result.stderr}"
+  let piGate := "OPENQASM 3.0; qubit q; p(pi/7) q;"
+  let exactModule ← getOk (OpenQASM.readExactIR piGate)
+  let numericModule ← getOk (OpenQASM.readIR piGate)
+  expect (exactModule.program.needs.contains .cyclotomic &&
+    !numericModule.program.needs.contains .cyclotomic) "formal pi infers the cyclotomic law"
+  let nonlinear ← run #["to-ir", "--from", "qasm", "--exact-qasm", "-"]
+    (some "OPENQASM 3.0; qubit q; p(pi*pi) q;")
+  expect (nonlinear.exitCode != 0 && nonlinear.stderr.contains "product of pi terms")
+    "reject non-affine exact OpenQASM angles"
+  let cxHeader := "llq 1\nqubit a\nqubit b\n"
+  let readout := "measure b\nmeasure a\n"
+  let cx := "gate cx a b\n"
+  let reversedCx := "gate cx b a\n"
+  let result ← run #["opt", "--passes=cancel-cx", "--verify-each", "-"]
+    (some (cxHeader ++ cx ++ cx ++ cx ++ reversedCx ++ readout))
+  expect (result.exitCode == 0 && result.stdout == cxHeader ++ cx ++ reversedCx ++ readout)
+    "cancel identical CX pairs, preserving control direction and readout order"
+  let dependent := cxHeader ++ "gate x a\n" ++ cx ++ cx ++ "gate x a\n" ++ readout
+  let forward ← run #["opt", "--passes=cancel-cx,cancel-x", "--verify-each", "-"] (some dependent)
+  let backward ← run #["opt", "--passes=cancel-x,cancel-cx", "--verify-each", "-"] (some dependent)
+  expect (forward.exitCode == 0 && forward.stdout == cxHeader ++ readout) "CX cancellation exposes an X pair"
+  expect (backward.exitCode == 0 && backward.stdout == cxHeader ++ "gate x a\ngate x a\n" ++ readout)
+    "pass order matters"
+  for name in ["bell", "inferred", "coefficients", "rotations"] do
+    let source ← IO.FS.readFile s!"examples/{name}.llq"
+    let canonical := toIR (← getOk (fromIR source))
+    let unchanged ← run #["opt", "--passes=cancel-x,cancel-cx", "--verify-each", "-"] (some source)
+    expect (unchanged.exitCode == 0 && unchanged.stdout == canonical) s!"example round trip {name}"
+  let ccxHeader := cxHeader ++ "qubit c\n"
+  let ccx := "gate ccx a b c\n"
+  let distinct := "gate ccx a c b\n"
+  let checkedCCX ← run #["opt", "--passes=cancel-ccx", "--verify-each", "-"]
+    (some (ccxHeader ++ ccx ++ ccx ++ ccx ++ distinct ++ readout))
+  expect (checkedCCX.exitCode == 0 && checkedCCX.stdout == ccxHeader ++ ccx ++ distinct ++ readout)
+    "cancel identical CCX pairs with the same ordered operands"
   let long := "llq 1\nqubit q\n" ++ String.join (List.replicate 32768 "gate x q\n") ++ "measure q\n"
   let result ← run #["opt", "--passes=cancel-x", "--verify-each", "-"] (some long)
   expect (result.exitCode == 0 && result.stdout == "llq 1\nqubit q\nmeasure q\n") "large gate stream"

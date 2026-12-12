@@ -30,7 +30,7 @@ jobs:
 
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.12"
+          python-version: "3.12.16"
 
       - name: Install local integration test dependencies
         run: |
@@ -46,3 +46,14 @@ jobs:
           sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- /usr/bin/env \
             PATH="$PATH" LLVQM_CLI="$PWD/ci/.lake/build/bin/llvqm" \
             "$RUNNER_TEMP/llvqm-ci/bin/python" experiments/ibm-bell/test_integration.py -v Integration
+
+      - name: Install the pinned pass-ordering environment
+        run: |
+          python -m venv "$RUNNER_TEMP/llvqm-rl"
+          "$RUNNER_TEMP/llvqm-rl/bin/python" -m pip install -r python/requirements.txt
+
+      - name: Test the Python interface and short training run offline
+        run: |
+          sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- /usr/bin/env \
+            LLVQM_CLI="$PWD/ci/.lake/build/bin/llvqm" PYTHONPATH="$PWD/python" \
+            "$RUNNER_TEMP/llvqm-rl/bin/python" -m unittest discover -s python/tests -v

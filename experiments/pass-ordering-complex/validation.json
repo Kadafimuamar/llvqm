@@ -1,0 +1,180 @@
+{
+  "qiskit": "2.6.3",
+  "aer": "0.18.4",
+  "tolerance": 1e-10,
+  "cases": {
+    "shor-21-clean": [
+      {
+        "passes": [],
+        "phase_peaks": [
+          0,
+          85,
+          171,
+          256,
+          341,
+          427
+        ],
+        "order": 6,
+        "factors": [
+          3,
+          7
+        ],
+        "max_error": 4.163336342344337e-17,
+        "policies": [
+          "input"
+        ]
+      },
+      {
+        "passes": [
+          "cancel-x",
+          "cancel-ccx",
+          "cancel-x"
+        ],
+        "phase_peaks": [
+          0,
+          85,
+          171,
+          256,
+          341,
+          427
+        ],
+        "order": 6,
+        "factors": [
+          3,
+          7
+        ],
+        "max_error": 4.163336342344337e-17,
+        "policies": [
+          "oracle",
+          "learned-11",
+          "learned-22",
+          "learned-33"
+        ]
+      }
+    ],
+    "shor-21-padded-a": [
+      {
+        "passes": [],
+        "phase_peaks": [
+          0,
+          85,
+          171,
+          256,
+          341,
+          427
+        ],
+        "order": 6,
+        "factors": [
+          3,
+          7
+        ],
+        "max_error": 2.7755575615628914e-17,
+        "policies": [
+          "input"
+        ]
+      },
+      {
+        "passes": [
+          "cancel-x",
+          "cancel-cx",
+          "cancel-ccx",
+          "cancel-x"
+        ],
+        "phase_peaks": [
+          0,
+          85,
+          171,
+          256,
+          341,
+          427
+        ],
+        "order": 6,
+        "factors": [
+          3,
+          7
+        ],
+        "max_error": 2.7755575615628914e-17,
+        "policies": [
+          "oracle",
+          "learned-11",
+          "learned-22",
+          "learned-33"
+        ]
+      }
+    ],
+    "shor-21-padded-b": [
+      {
+        "passes": [],
+        "phase_peaks": [
+          0,
+          85,
+          171,
+          256,
+          341,
+          427
+        ],
+        "order": 6,
+        "factors": [
+          3,
+          7
+        ],
+        "max_error": 4.163336342344337e-17,
+        "policies": [
+          "input"
+        ]
+      },
+      {
+        "passes": [
+          "cancel-x",
+          "cancel-ccx",
+          "cancel-x",
+          "cancel-cx"
+        ],
+        "phase_peaks": [
+          0,
+          85,
+          171,
+          256,
+          341,
+          427
+        ],
+        "order": 6,
+        "factors": [
+          3,
+          7
+        ],
+        "max_error": 4.163336342344337e-17,
+        "policies": [
+          "oracle"
+        ]
+      },
+      {
+        "passes": [
+          "cancel-ccx",
+          "cancel-x",
+          "cancel-cx",
+          "cancel-ccx"
+        ],
+        "phase_peaks": [
+          0,
+          85,
+          171,
+          256,
+          341,
+          427
+        ],
+        "order": 6,
+        "factors": [
+          3,
+          7
+        ],
+        "max_error": 2.7755575615628914e-17,
+        "policies": [
+          "learned-11",
+          "learned-22",
+          "learned-33"
+        ]
+      }
+    ]
+  }
+}
