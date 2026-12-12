@@ -1,2 +1,4 @@
 /.lake/
+/ci/.lake/
+/ci/lake-manifest.json
 __pycache__/

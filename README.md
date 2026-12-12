@@ -99,6 +99,34 @@ emits QIR, passes it through LLVM bitcode and imports it back into IR.
   llvm-as | llvm-dis | .lake/build/bin/llvqm to-ir --from qir -
 ```
 
+### Continuous integration
+
+The [CI workflow](.github/workflows/ci.yml) uses a separate Lake workspace
+with no package dependencies. It checks semantic preservation for every
+standard pass, audits the proofs for unapproved axioms, and runs the CLI tests.
+Run the same Lean checks from the repository root using the pinned toolchain.
+
+```sh
+env -u LEAN_PATH -u LEAN_SRC_PATH lake -d ci --wfail test
+```
+
+CI also checks QIR, OpenQASM, and QPY conversions and runs the IBM Torino
+snapshot with Qiskit Aer. The model tests run with external networking
+disabled and use the CLI built by the Mathlib-free workspace.
+[Local model test instructions](experiments/ibm-bell/README.md#mathlib-free-integration-tests)
+
+The separate [Semantics workflow](.github/workflows/semantics.yml) checks
+the exact gate and circuit semantics, coefficient models, ordered readout,
+and Bell source certificates with Mathlib. It downloads the official Lean
+4.36.0 Linux archive, verifies its SHA-256, and fetches the build artifacts
+for the project's Mathlib imports and their dependencies from the official
+cache. With the build dependencies above in place, run the checks locally.
+
+```sh
+lake --wfail build LLVQM.IR.Verified
+lake env lean -DwarningAsError=true experiments/ibm-bell/Verify.lean
+```
+
 ## LLVQM IR and the machine
 
 [LLVQM IR 1](docs/IR.md) covers all 29 gates and terminal readout.

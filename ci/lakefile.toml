@@ -1,0 +1,32 @@
+name = "llvqm-core"
+srcDir = ".."
+defaultTargets = ["llvqm"]
+testDriver = "tests"
+moreLeanArgs = ["-DwarningAsError=true"]
+
+[[input_file]]
+name = "qiskitBridgeSource"
+path = "../LLVQM/Qiskit/bridge.py"
+
+[[lean_lib]]
+name = "LLVQM"
+globs = ["LLVQM", "LLVQM.LLQ"]
+
+[[lean_lib]]
+name = "QiskitAdapter"
+roots = ["LLVQM.Qiskit"]
+needs = ["qiskitBridgeSource"]
+
+[[lean_lib]]
+name = "CIProofs"
+srcDir = "ci"
+roots = ["ProofAudit"]
+
+[[lean_exe]]
+name = "llvqm"
+root = "Main"
+
+[[lean_exe]]
+name = "tests"
+root = "Tests"
+needs = ["llvqm", "CIProofs"]

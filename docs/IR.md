@@ -288,11 +288,16 @@ llvqm to-qir optimized.llq -o output.ll
 canonical validation, each pass, additional verification, and output.
 Standard output carries the final LLQ when `-o` is omitted.
 
-Import `LLVQM.IR.Passes` to access `IR.Pass.run`. Lean proves that the pass
-preserves the full circuit operator, ordered readout weights, and inferred
-coefficient assumptions. The proof applies to any interpretation of the
-coefficient theory and runs as part of the verified library build.
-[Pass implementation](../LLVQM/IR/Passes.lean) · [Pass proofs](../LLVQM/IR/PassProofs.lean)
+Import `LLVQM.IR.Passes` to access `IR.Pass.run`. The Mathlib-free Lean proof
+covers every standard pass. It proves that `cancel-x` preserves evaluation
+for any gate model in which two X gates on the same wire cancel. The core
+also proves that law for X acting on basis amplitudes by a bit flip and checks
+that the pass preserves readout order and coefficient assumptions. CI audits
+these theorems for transitive axiom dependencies. The full verified library
+instantiates the core proof with the Mathlib matrix model and derives
+preservation of the full circuit operator and ordered readout weights.
+[Core proofs](../LLVQM/IR/PassCore.lean) · [Axiom audit](../ci/ProofAudit.lean) ·
+[Matrix proofs](../LLVQM/IR/PassProofs.lean)
 
 ### Optimizer benchmark baseline
 
