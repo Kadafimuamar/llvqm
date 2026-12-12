@@ -11,6 +11,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+# On macOS, Aer can register an OpenMP fork handler that opens shared memory
+# before subprocess execs the Lean CLI. All subprocesses exec a fresh program.
+if sys.platform == "darwin":
+    os.environ.setdefault("KMP_INIT_AT_FORK", "FALSE")
+
 import numpy as np
 from qiskit import QuantumCircuit, qasm3, qpy
 from qiskit.circuit import Parameter
