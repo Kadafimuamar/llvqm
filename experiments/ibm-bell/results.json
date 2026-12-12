@@ -1,0 +1,122 @@
+{
+  "mode": "local Aer, density matrix, snapshot noise",
+  "backend": "fake_torino",
+  "snapshot": "2025-02-26T15:26:08-05:00",
+  "versions": {
+    "qiskit": "2.6.3",
+    "qiskit-qasm3-import": "0.6.0",
+    "qiskit-ibm-runtime": "0.50.1",
+    "qiskit-aer": "0.18.4"
+  },
+  "source_sha256": {
+    "zz": "52b456fd583d44c1ed379a0a72de5ce555d9d294bf66cc29ac7a43816ed34285",
+    "xx": "21045ae1050e8acc9bd7649c78dd78a68fcce4bfd66e70d4e71d19692f8f0e39"
+  },
+  "ideal_probabilities": {
+    "00": 0.5,
+    "01": 0.0,
+    "10": 0.0,
+    "11": 0.5
+  },
+  "bit_order": "c[1]c[0]",
+  "shots_per_circuit": 4096,
+  "transpiler_seed": 22,
+  "layouts": [
+    {
+      "physical_qubits": [
+        0,
+        1
+      ],
+      "readout_error": [
+        0.166748046875,
+        0.02294921875
+      ],
+      "cz_error": 0.004854875406855308,
+      "measurements": {
+        "zz": {
+          "simulator_seed": 532,
+          "depth": 8,
+          "instructions": {
+            "rz": 6,
+            "sx": 3,
+            "measure": 2,
+            "cz": 1
+          },
+          "counts": {
+            "00": 1652,
+            "01": 360,
+            "10": 369,
+            "11": 1715
+          },
+          "agreement": 0.822021484375
+        },
+        "xx": {
+          "simulator_seed": 533,
+          "depth": 11,
+          "instructions": {
+            "rz": 10,
+            "sx": 5,
+            "measure": 2,
+            "cz": 1,
+            "barrier": 1
+          },
+          "counts": {
+            "00": 1684,
+            "01": 355,
+            "10": 411,
+            "11": 1646
+          },
+          "agreement": 0.81298828125
+        }
+      }
+    },
+    {
+      "physical_qubits": [
+        92,
+        99
+      ],
+      "readout_error": [
+        0.009033203125,
+        0.009521484375
+      ],
+      "cz_error": 0.003179013062684477,
+      "measurements": {
+        "zz": {
+          "simulator_seed": 534,
+          "depth": 8,
+          "instructions": {
+            "rz": 6,
+            "sx": 3,
+            "measure": 2,
+            "cz": 1
+          },
+          "counts": {
+            "00": 2022,
+            "01": 35,
+            "10": 43,
+            "11": 1996
+          },
+          "agreement": 0.98095703125
+        },
+        "xx": {
+          "simulator_seed": 535,
+          "depth": 11,
+          "instructions": {
+            "rz": 10,
+            "sx": 5,
+            "measure": 2,
+            "cz": 1,
+            "barrier": 1
+          },
+          "counts": {
+            "00": 1971,
+            "01": 45,
+            "10": 44,
+            "11": 2036
+          },
+          "agreement": 0.978271484375
+        }
+      }
+    }
+  ]
+}

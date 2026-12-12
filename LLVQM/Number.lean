@@ -1,0 +1,81 @@
+import Std.Internal.Parsec
+
+namespace LLVQM.Number
+open Std.Internal.Parsec Std.Internal.Parsec.String
+
+/-- Preserve the distinction between integer and floating literals, including
+forms such as 2. and 2e0 whose floating-point values happen to be integral. -/
+inductive Literal where
+  | integer (n : Int)
+  | floating (x : Float)
+  deriving Inhabited
+
+def Literal.toFloat : Literal → Float
+  | .integer n => n.toFloat
+  | .floating x => x
+
+def literal : Parser Literal := do
+  let whole ← manyChars digit
+  let fraction ← optional (skipChar '.' *> manyChars digit)
+  let frac := fraction.getD ""
+  let some m := (whole ++ frac).toNat? | fail "expected a number"
+  let mut e := -(frac.length : Int)
+  if (← peek?) == some 'e' || (← peek?) == some 'E' then
+    skip
+    let neg ← (skipChar '-' *> pure true) <|> (optional (skipChar '+') *> pure false)
+    let exponent ← digits
+    if exponent > 4096 then fail "exponent too large"
+    e := e + (if neg then -(exponent : Int) else (exponent : Int))
+  else if fraction.isNone then return .integer m
+  let x := Float.ofScientific m (e < 0) e.natAbs
+  unless x.isFinite do fail "non-finite number"
+  return .floating x
+
+def Literal.finiteFloat (v : Literal) : Parser Float := do
+  let x := v.toFloat
+  unless x.isFinite do fail "non-finite number"
+  return x
+
+def decimal : Parser Float := literal >>= Literal.finiteFloat
+
+/-- LLVM also allows doubles written as their IEEE 754 bit pattern. -/
+def llvmDouble : Parser Float := do
+  if (← optional (skipString "0x" <|> skipString "f0x")).isSome then
+    let mut n : Nat := 0
+    for _ in [:16] do
+      let d ← hexDigit
+      n := 16 * n + (if d.isDigit then d.toNat - 48 else d.toLower.toNat - 87)
+    let x := Float.ofBits n.toUInt64
+    unless x.isFinite do fail "non-finite double"
+    return x
+  let neg ← optional (skipChar '-')
+  let x ← decimal
+  return if neg.isSome then -x else x
+
+/-- Lean's default Float printer rounds to six fractional places. Instead,
+convert the exact dyadic value to decimal and round to 17 significant digits
+to preserve binary64 values across both textual formats. -/
+def render (x : Float) : String := Id.run do
+  let bits := x.toBits.toNat
+  let sign := if bits ≥ 2^63 then "-" else ""
+  if x == 0 then return sign ++ "0.0"
+  let exp := bits / 2^52 % 2048
+  let sig := bits % 2^52 + if exp == 0 then 0 else 2^52
+  let places : Nat := 1075 - max exp 1
+  let exactValue := sig * 5^places * 2^(exp - 1075)
+  let cut := (toString exactValue).length - 17
+  let scale := 10^cut
+  let rounded := (exactValue + scale / 2) / scale
+  let dec := toString rounded
+  let point := Int.ofNat (dec.length + cut) - Int.ofNat places
+  let digits := (dec.dropEndWhile (· == '0')).copy
+  let zeros := fun n => String.ofList (List.replicate n '0')
+  if point < -4 || point > 17 then
+    let tail := if digits.length == 1 then "0" else (digits.drop 1).copy
+    return s!"{sign}{digits.take 1}.{tail}e{point - 1}"
+  if point ≤ 0 then return sign ++ "0." ++ zeros point.natAbs ++ digits
+  if point.toNat ≥ digits.length then
+    return sign ++ digits ++ zeros (point.toNat - digits.length) ++ ".0"
+  return s!"{sign}{digits.take point.toNat}.{digits.drop point.toNat}"
+
+end LLVQM.Number
