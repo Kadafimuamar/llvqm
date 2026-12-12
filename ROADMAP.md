@@ -66,9 +66,18 @@ The Shor 21 pilot reached 6,116 gates, and greedy scheduling matched exhaustive 
 
 ### Generate and certify rewrite rules
 
+- Encode local rewrite candidates in [optimization rule format v1](docs/Rules.md), with ordered operands, exact angle conditions, and explicit coefficient requirements. Use its Lean certificate interface for proofs of full-operator equality.
 - Mine frequently occurring local gate windows from training circuits and enumerate alternate short sequences over the same wires. Start with windows of two to six gates on up to four wires. Group candidates by exact local semantics where supported, canonicalize wire names and side conditions, and deduplicate before sending candidates to Lean. Initial families include inverse cancellation, commutation, exact angle folding, and reversible gate simplification. Compare learned prioritization of candidate windows and replacements with bounded enumeration at the same proof budget.
 - Generate Lean proof obligations for each candidate. Record the ordered operand pattern, replacement, parameter and wire conditions, and proof status. Reuse checked proof templates and a lifting theorem that embeds the local equality into arbitrary circuits. The proof must preserve the full operator including global phase, coefficient requirements, and ordered readout. The matcher must enforce every side condition used in the proof. [Standard pass guarantees](#guarantees-for-standard-passes)
 - Keep candidate search and training outside the trusted compiler. Admit rules to experimental optimization only after Lean accepts the proof. Use the Mathlib-free CI job for the core checker and its use by the optimizer, and the separate Mathlib workflow for the exact semantics model and its connection to the checker. Require reproducible held-out gains within a compile-time and memory budget before promoting rules to a default pipeline. Report unique candidates, accepted proofs, and promoted rules for each family. [Core CI](.github/workflows/ci.yml) · [Semantics CI](.github/workflows/semantics.yml)
+
+### Close the rule-discovery loop
+
+1. Mine same-wire rotation pairs from the development corpus. Generate the v1 candidate `rz(a); rz(b) → rz(a+b)` and use the phase character's addition law as the first proof template. Compare Lean's proof outcomes with the candidate's exact angle and wire conditions before adding it to the certified catalog. [Rule proof interface](LLVQM/IR/RuleProofs.lean)
+2. Match a certified rule to a contiguous window, check wire placement, exact affine conditions, and available coefficient features, then lift the local operator equality through the surrounding gates. For the initial engine, require the rewritten program to retain its coefficient assumptions and ordered readout. Record the catalog revision, rule ID, window position, bindings, and input and output LLQ hashes so the trace can be replayed.
+3. Compare the same circuits and cost budget with the rule disabled and enabled. Feed proof outcomes, successful match counts, measured cost reductions, and newly exposed training windows back to the candidate queue. Keep the original instance lineage for optimized circuits. Freeze a separate final evaluation corpus before using its results. Use the existing 68-circuit pilot for development. [Import pilot](corpus/README.md#import-pilot)
+
+The first cycle is complete when a candidate generated from imported data receives a Lean certificate, reduces the cost of a circuit, and replays to the same verified output hash. After that cycle, compare greedy and learned scheduling on a shared rule catalog and search budget.
 
 ### Run and compare optimization campaigns
 

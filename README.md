@@ -117,8 +117,9 @@ disabled and use the CLI built by the Mathlib-free workspace.
 
 The [Python pass-ordering environment](python/README.md) exposes the checked
 optimizer through a versioned JSON interface and defines a seeded Gymnasium
-episode. CI installs the pinned Python dependencies and tests the interface
-and episode contract offline.
+episode. The independent [Python workflow](.github/workflows/python.yml)
+checks the exact CPython version and installed package pins. It runs the
+pass-ordering tests and a small certified corpus rewrite and replay offline.
 
 The separate [Semantics workflow](.github/workflows/semantics.yml) checks
 the exact gate and circuit semantics, coefficient models, ordered readout,

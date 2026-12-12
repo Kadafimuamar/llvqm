@@ -1,0 +1,51 @@
+name: Python
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regressions:
+    name: Locked Python and offline regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+
+      - name: Create and verify the Python environments
+        run: |
+          python -m venv "$RUNNER_TEMP/llvqm-rl"
+          python -m venv --without-pip "$RUNNER_TEMP/llvqm-corpus"
+          rl="$RUNNER_TEMP/llvqm-rl/bin/python"
+          "$rl" -I -m pip install --no-deps --only-binary=:all: -r python/requirements.txt
+          "$rl" -I -m pip check
+          "$rl" -I ci/check_python_environment.py python/requirements.txt
+          "$RUNNER_TEMP/llvqm-corpus/bin/python" -I ci/check_python_environment.py
+
+      - uses: ./.github/actions/setup-exact-lean
+
+      - name: Build the Mathlib-free optimizer
+        run: env -u LEAN_PATH -u LEAN_SRC_PATH lake -d ci --wfail build llvqm
+
+      - name: Test the Python interface and seeded pass ordering offline
+        run: |
+          sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- /usr/bin/env \
+            PATH="$PATH" LLVQM_CLI="$PWD/ci/.lake/build/bin/llvqm" PYTHONPATH="$PWD/python" \
+            "$RUNNER_TEMP/llvqm-rl/bin/python" -s -m unittest discover -s python/tests -v
+
+      - name: Test the certified corpus rewrite and replay offline
+        run: |
+          sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- /usr/bin/env \
+            PATH="$PATH" PYTHONNOUSERSITE=1 \
+            "$RUNNER_TEMP/llvqm-corpus/bin/python" -I corpus/tests/test_rewrite_loop.py -v

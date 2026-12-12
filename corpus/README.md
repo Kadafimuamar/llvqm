@@ -117,3 +117,58 @@ The local cache holds the original, prepared, and canonical payloads by
 SHA-256. MQT export headers include the export date, which can change raw
 hashes between runs. Compare the canonical hashes and route outcomes to
 check that the import results reproduce.
+
+## Rewrite discovery pilot
+
+The [rewrite loop](run_rewrite_loop.py) selects one verified representation
+per development instance. It uses exact OpenQASM 3 imports for MQT Bench
+and the audited QPY derivatives for Benchpress. It mines adjacent rotations
+on the same wire and emits a [v1 rule candidate](manifests/rewrite-v1/merge-rz.json)
+when it finds RZ pairs with a supported proof template.
+
+Lean audits the exact operator and readout proofs. The corpus runner checks
+that the emitted rule is identical to the certified template, keeps the
+input declarations and coefficient assumptions, and verifies the resulting
+LLQ. It concatenates the exact angle terms with addition. A second Lean
+invocation replays the recorded gate positions, wire bindings, and angle
+expressions. Each replay must reproduce the optimized LLQ byte for byte.
+[Rewrite runner](Rewrite.lean) · [Lean proofs](../LLVQM/IR/RuleProofs.lean)
+
+The [results](manifests/rewrite-v1/results.json) compare each original
+circuit with its rewritten version. Cost is gate count plus twice the
+two-qubit gate count plus logical depth. Per-instance records include the
+input, output, and trace hashes. Feedback includes remaining rotation
+patterns as v1 candidates and increases in adjacent three-gate patterns.
+The cache holds optimized LLQ and trace payloads. The development corpus
+provides the measurements for this cycle.
+
+The first run improved 24 of 68 circuits with 41,519 certified applications.
+Total gate count went from 1,350,993 to 1,309,474, and total cost went from
+1,893,046 to 1,850,672. The next candidate queue contains `merge-p` from 47
+matching pairs and `merge-rx` from three.
+
+From the repository root, run the following command after populating the
+import pilot cache. Use `--manifest` and `--cache` to select a separately
+reproduced import pilot and `--output` to write a separate report.
+
+```sh
+python3 corpus/run_rewrite_loop.py
+```
+
+### Offline Python regression
+
+The [Python workflow](../.github/workflows/python.yml) generates small LLQ
+fixtures and runs candidate generation, the Lean certificate check, and
+replay. It compares rule and trace hashes, exact output including π and
+symbolic angles, ordered measurements, cost, and feedback across two hash
+seeds. It also checks rejection of modified bindings and unregistered rules.
+The fixtures exercise these paths with the pinned CPython standard library.
+
+From the repository root with the Mathlib build dependencies available,
+run the regression locally with CPython 3.12.16.
+
+```sh
+python3.12 -m venv --without-pip /tmp/llvqm-corpus-ci
+/tmp/llvqm-corpus-ci/bin/python -I ci/check_python_environment.py
+PYTHONNOUSERSITE=1 /tmp/llvqm-corpus-ci/bin/python -I corpus/tests/test_rewrite_loop.py -v
+```
