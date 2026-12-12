@@ -228,6 +228,16 @@ external input goes through checked LLQ before an external backend runs.
   `884279719003555/562949953421312` radians. Signed zeros both become zero.
   Imported programs infer their coefficient requirements and use generated
   wire names. Keep the original IR to preserve symbolic π and user equations.
+* `--exact-qasm` selects an exact interpretation of supported OpenQASM 3
+  angle expressions. It reads decimals and scientific notation as rational
+  radians, keeps `pi` and `tau` as formal multiples of π, and preserves the
+  phase factors introduced by OpenQASM gate conventions. Addition,
+  subtraction, and scaling by rational constants preserve the affine form.
+  Integer-only division follows the existing parser's floor division.
+  Expressions outside this affine fragment are rejected. Formal π introduces
+  the LLQ cyclotomic requirement. The option interprets the source spelling;
+  it can give a different exact circuit from the binary64 interpretation of
+  the same angle literals. QIR and QPY values retain their encoded dyadics.
 
 ### Periods and global phase
 
@@ -269,10 +279,13 @@ before an output backend chooses a model or binds an angle.
 
 `llvqm opt INPUT [-o OUTPUT]` reads and writes LLQ. Use `-` for standard
 input. Without `--passes`, it checks and prints canonical LLQ. Use
-`--passes=NAME,NAME` to run the named passes from left to right. The initial
-standard pass, `cancel-x`, removes pairs of consecutive X gates on the
-same wire, including pairs exposed by earlier removals. Convert external
-input to LLQ with `to-ir`, then pass the output of `opt` to a format backend.
+`--passes=NAME,NAME` to run the named passes from left to right.
+`cancel-x` removes pairs of adjacent X gates on the same wire.
+`cancel-cx` removes pairs of adjacent CX gates with the same ordered
+control and target. `cancel-ccx` removes pairs of adjacent Toffoli gates
+with the same ordered controls and target. Each pass also removes matching
+pairs exposed during its run. Convert external input to LLQ with `to-ir`,
+then pass the output of `opt` to a format backend.
 
 ```sh
 llvqm opt --print-passes
@@ -288,14 +301,17 @@ llvqm to-qir optimized.llq -o output.ll
 canonical validation, each pass, additional verification, and output.
 Standard output carries the final LLQ when `-o` is omitted.
 
+`--json` emits the checked final LLQ and its structured circuit data in
+the [optimizer JSON schema](../python/README.md#optimizer-interface).
+
 Import `LLVQM.IR.Passes` to access `IR.Pass.run`. The Mathlib-free Lean proof
-covers every standard pass. It proves that `cancel-x` preserves evaluation
-for any gate model in which two X gates on the same wire cancel. The core
-also proves that law for X acting on basis amplitudes by a bit flip and checks
-that the pass preserves readout order and coefficient assumptions. CI audits
-these theorems for transitive axiom dependencies. The full verified library
-instantiates the core proof with the Mathlib matrix model and derives
-preservation of the full circuit operator and ordered readout weights.
+covers every standard pass. It proves the involution laws for X, CX, and
+CCX acting on basis amplitudes. It also checks that the passes preserve
+readout order and coefficient assumptions.
+CI audits these theorems for transitive axiom dependencies. The full
+verified library instantiates the core proof with the Mathlib matrix model
+and derives preservation of the full circuit operator and ordered readout
+weights.
 [Core proofs](../LLVQM/IR/PassCore.lean) · [Axiom audit](../ci/ProofAudit.lean) ·
 [Matrix proofs](../LLVQM/IR/PassProofs.lean)
 

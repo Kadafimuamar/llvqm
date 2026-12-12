@@ -15,13 +15,18 @@ private theorem x_mul_x : (Exact.x : Exact.Mat R) * Exact.x = 1 := by
     simp [Exact.x, Exact.twoByTwo, Matrix.mul_apply]
 
 omit [StarRing R] in
-private theorem wire_x_mul_x (n q : Nat) :
-    Exact.wire n [] q (Exact.x : Exact.Mat R) * Exact.wire n [] q Exact.x = 1 := by
+private theorem wire_x_mul_x (n : Nat) (controls : List Nat) (q : Nat) :
+    Exact.wire n controls q (Exact.x : Exact.Mat R) * Exact.wire n controls q Exact.x = 1 := by
   unfold Exact.wire
   split
   · rw [Matrix.submatrix_mul_equiv, ← Matrix.blockDiagonal_mul]
-    simp [x_mul_x]
-    exact Matrix.blockDiagonal_one
+    rw [Matrix.submatrix_equiv_eq_one_iff, ← Matrix.blockDiagonal_one]
+    congr 1
+    funext rest
+    dsimp
+    split
+    · exact x_mul_x
+    · simp
   · simp
 
 private def matrixPassModel (d : Scalars R) (n : Nat) :
@@ -29,6 +34,12 @@ private def matrixPassModel (d : Scalars R) (n : Nat) :
   applyGate c state := Exact.denote d n c * state
   x_twice q state := by
     change Exact.wire n [] q Exact.x * (Exact.wire n [] q Exact.x * state) = state
+    rw [← mul_assoc, wire_x_mul_x, one_mul]
+  cx_twice c t state := by
+    change Exact.wire n [c] t Exact.x * (Exact.wire n [c] t Exact.x * state) = state
+    rw [← mul_assoc, wire_x_mul_x, one_mul]
+  ccx_twice a b t state := by
+    change Exact.wire n [a,b] t Exact.x * (Exact.wire n [a,b] t Exact.x * state) = state
     rw [← mul_assoc, wire_x_mul_x, one_mul]
 
 private theorem matrixPassModel_eval (d : Scalars R) (n : Nat) (code : List Call)
@@ -54,10 +65,12 @@ theorem Pass.preservesCircuit (pass : Pass) (p : Program) (d : Scalars R) :
 
 theorem Pass.preservesReadout (pass : Pass) (p : Program) (d : Scalars R) (out : List Bool) :
     readoutWeight d (pass.run p) out = readoutWeight d p out := by
-  cases pass
+  have shape : pass.run p = { p with code := (pass.run p).code } :=
+    congrArg (fun q : Program => { q with code := (pass.run p).code }) (pass.interface p)
+  rw [shape]
   change (∑ i : Basis p.qubits.length, if observe p i = out then
-    weight (circuit d p.qubits.length (cancelAdjacentX p.code) i (fun _ => false)) else 0) = _
-  rw [cancelX_sound]
+    weight (circuit d p.qubits.length (pass.run p).code i (fun _ => false)) else 0) = _
+  rw [pass.preservesCircuit p d]
   rfl
 
 end LLVQM.IR

@@ -14,7 +14,7 @@ def Literal.toFloat : Literal → Float
   | .integer n => n.toFloat
   | .floating x => x
 
-def literal : Parser Literal := do
+private def literalParts : Parser (Nat × Option Int) := do
   let whole ← manyChars digit
   let fraction ← optional (skipChar '.' *> manyChars digit)
   let frac := fraction.getD ""
@@ -26,10 +26,22 @@ def literal : Parser Literal := do
     let exponent ← digits
     if exponent > 4096 then fail "exponent too large"
     e := e + (if neg then -(exponent : Int) else (exponent : Int))
-  else if fraction.isNone then return .integer m
+  else if fraction.isNone then return (m, none)
+  return (m, some e)
+
+def literal : Parser Literal := do
+  let (m, exponent) ← literalParts
+  let some e := exponent | return .integer m
   let x := Float.ofScientific m (e < 0) e.natAbs
   unless x.isFinite do fail "non-finite number"
   return .floating x
+
+/-- The literal as written, together with its lexical integer type. -/
+def exactLiteral : Parser (Rat × Bool) := do
+  let (m, exponent) ← literalParts
+  match exponent with
+  | none => return (m, true)
+  | some e => return ((m : Rat) * (10 : Rat) ^ e, false)
 
 def Literal.finiteFloat (v : Literal) : Parser Float := do
   let x := v.toFloat

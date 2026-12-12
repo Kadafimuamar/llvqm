@@ -1,0 +1,73 @@
+{
+  "instances_attempted": 68,
+  "instances_verified": 68,
+  "unique_verified_llq_encodings": 129,
+  "largest_verified_gate_count": 68628,
+  "instances_with_connected_width_40_and_1000_gates": 68,
+  "routes": {
+    "published_qpy": {
+      "attempted": 48,
+      "unsupported": 36,
+      "barrier": 12,
+      "verified": 0
+    },
+    "prepared_qiskit": {
+      "attempted": 48,
+      "verified": 48
+    },
+    "prepared_qasm": {
+      "attempted": 48,
+      "verified": 48
+    },
+    "prepared_qir": {
+      "attempted": 48,
+      "verified": 48
+    },
+    "published_qasm2": {
+      "attempted": 20,
+      "qasm_version": 20,
+      "verified": 0
+    },
+    "qasm2_via_qpy": {
+      "attempted": 20,
+      "verified": 20
+    }
+  },
+  "coefficient_audit": {
+    "angles_by_model": {
+      "binary64-exact-dyadic": 1122670,
+      "openqasm3-affine-rational-pi": 115020
+    },
+    "formal_pi_angles": 45682,
+    "instances_with_formal_pi": 24
+  },
+  "configuration": {
+    "seed": 1729,
+    "basis": [
+      "x",
+      "h",
+      "z",
+      "s",
+      "sdg",
+      "t",
+      "tdg",
+      "sx",
+      "rx",
+      "ry",
+      "rz",
+      "p",
+      "cx",
+      "cz",
+      "swap",
+      "ccx",
+      "cp",
+      "crz"
+    ],
+    "mqt_core": "4.2.1",
+    "qiskit": "2.6.3",
+    "python": "3.12.16",
+    "llvm_as": "Homebrew LLVM version 23.1.7",
+    "llvqm": "llvqm (Lean 4.36.0, 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9)",
+    "llvqm_sha256": "f82466a9b2923c788d70977ca11a49b4812b17394b93945a499355c78ca66282"
+  }
+}

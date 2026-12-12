@@ -115,6 +115,11 @@ snapshot with Qiskit Aer. The model tests run with external networking
 disabled and use the CLI built by the Mathlib-free workspace.
 [Local model test instructions](experiments/ibm-bell/README.md#mathlib-free-integration-tests)
 
+The [Python pass-ordering environment](python/README.md) exposes the checked
+optimizer through a versioned JSON interface and defines a seeded Gymnasium
+episode. CI installs the pinned Python dependencies and tests the interface
+and episode contract offline.
+
 The separate [Semantics workflow](.github/workflows/semantics.yml) checks
 the exact gate and circuit semantics, coefficient models, ordered readout,
 and Bell source certificates with Mathlib. It downloads the official Lean
@@ -131,7 +136,9 @@ lake env lean -DwarningAsError=true experiments/ibm-bell/Verify.lean
 
 [LLVQM IR 1](docs/IR.md) covers all 29 gates and terminal readout.
 `to-ir` on a `.llq` file writes a checked canonical form, preserving its
-theory and exact angles. The [lowering pass](LLVQM/Lowering.lean) selects
+theory and exact angles. Use `--exact-qasm` for a rational and formal-π
+interpretation of supported OpenQASM 3 source expressions. The
+[lowering pass](LLVQM/Lowering.lean) selects
 the standard complex model for supported theories and converts bound angles
 to binary64 radians for execution. Import from QIR, OpenQASM or Qiskit recovers
 the exact dyadic values already stored by those front ends. Original symbols,
@@ -384,3 +391,12 @@ reader never retries a failed validation in legacy mode.
 Dynamic allocation, arbitrary LLVM computations, general control flow,
 and binary bitcode input are unsupported. Use `llvm-dis` for bitcode and
 `llvm-as` to check LLVM syntax and types independently.
+
+## License
+
+Copyright 2026 LLVQM Project Contributers. [Project notice](NOTICE)
+
+LLVQM and its project-authored tools, proofs, documentation, tests, and
+examples are licensed under the [Apache License 2.0](LICENSE). Third-party
+corpus assets carry their own explicit Apache-2.0 or MIT designation and
+upstream notices. [Corpus licensing](corpus/README.md#storage-and-licensing)

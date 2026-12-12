@@ -6,11 +6,12 @@ open LLVQM
 
 private def usage := "LLVQM IR (.llq) and quantum circuit transpiler\n" ++
   "Usage: llvqm (inspect-ir | to-ir | to-qir | to-qasm | to-qiskit) " ++
-  "[--from ir|qir|qasm|qiskit] [--bind NAME=ANGLE] [--legacy-qir] INPUT [-o OUTPUT]\n" ++
+  "[--from ir|qir|qasm|qiskit] [--bind NAME=ANGLE] [--legacy-qir] [--exact-qasm] INPUT [-o OUTPUT]\n" ++
   "       llvqm verify INPUT\n" ++
-  "       llvqm opt [--passes=PIPELINE] [--verify-each] [--time-passes]\n" ++
+  "       llvqm opt [--passes=PIPELINE] [--verify-each] [--time-passes] [--json]\n" ++
   "                 [--print-ir-before-all] [--print-ir-after-all] INPUT [-o OUTPUT]\n" ++
   "       llvqm opt --print-passes\n" ++
+  "       llvqm --version\n" ++
   "verify and opt accept LLQ input. PIPELINE is a comma-separated list of passes.\n" ++
   "Formats: .llq (IR), .ll (QIR), .qasm (OpenQASM 3), .qpy (Qiskit).\n" ++
   "Use - for standard input and --from for non-IR streams. Output defaults to standard output."
@@ -73,6 +74,7 @@ private structure Options where
   format : Option Format := none
   bindings : IR.Bindings := []
   reader : QIR.ReadMode := .strict
+  exactQASM : Bool := false
 
 private def options (o : Options) : List String → Except String (Options × List String)
   | "--from" :: name :: rest => do
@@ -83,10 +85,12 @@ private def options (o : Options) : List String → Except String (Options × Li
     let [name, value] := pair.splitOn "=" | throw "expected --bind NAME=ANGLE"
     options {o with bindings := (name, value) :: o.bindings} rest
   | "--legacy-qir" :: rest => options {o with reader := .legacy} rest
+  | "--exact-qasm" :: rest => options {o with exactQASM := true} rest
   | args => .ok (o, args)
 
 private def validateOptions (cmd : Command) (format : Format) (o : Options) : Except String Unit := do
   if o.reader == .legacy && format != .qir then throw "--legacy-qir requires QIR input"
+  if o.exactQASM && format != .qasm then throw "--exact-qasm requires OpenQASM input"
   if !o.bindings.isEmpty then
     match cmd with
     | .convert target =>
@@ -104,7 +108,7 @@ private def textInput (input : ByteArray) : Except String String := do
 private def loadIR (format : Format) (input : ByteArray) (o : Options) : IO IR.Module :=
   match format with
   | .ir => checked (textInput input >>= fromIR)
-  | .qasm => checked (textInput input >>= OpenQASM.readIR)
+  | .qasm => checked (textInput input >>= if o.exactQASM then OpenQASM.readExactIR else OpenQASM.readIR)
   | .qir => checked (textInput input >>= (QIR.readIR · o.reader))
   | .qiskit => Qiskit.readIR input
 
@@ -132,6 +136,7 @@ private structure OptOptions where
   passes : Option (List IR.Pass) := none
   verifyEach : Bool := false
   timePasses : Bool := false
+  json : Bool := false
   printBefore : Bool := false
   printAfter : Bool := false
 
@@ -142,6 +147,7 @@ private def optOptions (o : OptOptions) : List String → Except String OptOptio
     optOptions {o with output := some path} rest
   | "--verify-each" :: rest => optOptions {o with verifyEach := true} rest
   | "--time-passes" :: rest => optOptions {o with timePasses := true} rest
+  | "--json" :: rest => optOptions {o with json := true} rest
   | "--print-ir-before-all" :: rest => optOptions {o with printBefore := true} rest
   | "--print-ir-after-all" :: rest => optOptions {o with printAfter := true} rest
   | arg :: rest => do
@@ -177,6 +183,17 @@ private def runPipeline (m : IR.Module) (o : OptOptions) : IO IR.Module := do
   timed o.timePasses "verify output" fun _ =>
     checked (p.validate.mapError (s!"after {stage}: " ++ ·))
 
+private def optimizerJSON (m : IR.Module) : String := Id.run do
+  let p := m.program
+  let gates := p.code.map fun call => Lean.Json.mkObj
+    [("name", Lean.toJson call.gate.name), ("angles", Lean.toJson (call.args.map IR.Angle.render)),
+     ("wires", Lean.toJson call.wires)]
+  let result := Lean.Json.mkObj
+    [("schema_version", Lean.toJson (1 : Nat)), ("llq", Lean.toJson m.render),
+     ("gate_names", Lean.toJson (Gate.all.map Gate.name)), ("qubits", Lean.toJson p.qubits),
+     ("gates", Lean.toJson gates), ("outputs", Lean.toJson p.outputs)]
+  return result.compress ++ "\n"
+
 private def processLLQ (input : String) (opt : Option OptOptions) : IO UInt32 := do
   let timing := opt.any (·.timePasses)
   try
@@ -190,7 +207,8 @@ private def processLLQ (input : String) (opt : Option OptOptions) : IO UInt32 :=
     let m ← timed timing "verify canonical input" fun _ => checked program.validate
     if let some o := opt then
       let output ← runPipeline m o
-      timed timing "write output" fun _ => writeOutput o.output output.render.toUTF8
+      timed timing "write output" fun _ =>
+        writeOutput o.output (if o.json then optimizerJSON output else output.render).toUTF8
     return 0
   catch err =>
     IO.eprintln s!"{input}: error: {err}"
@@ -207,6 +225,9 @@ private def runOpt (args : List String) : IO UInt32 := do
   | .error error => IO.eprintln s!"opt: error: {error}"; return 2
 
 def main (args : List String) : IO UInt32 := do
+  if args == ["--version"] then
+    IO.println s!"llvqm (Lean {Lean.versionString}, {Lean.githash})"
+    return 0
   if args == ["--help"] || args == ["-h"] || args == ["verify", "--help"] || args == ["opt", "--help"] then
     IO.println usage
     return 0

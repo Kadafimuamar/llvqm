@@ -1,0 +1,11 @@
+dill==0.4.1
+mqt-bench==2.4.0
+mqt-core==4.2.1
+nanobind-backend==1.0.0
+networkx==3.7
+numpy==2.5.5
+qiskit==2.6.3
+rustworkx==0.18.1
+scipy==1.18.1
+stevedore==5.10.0
+typing-extensions==4.16.0
