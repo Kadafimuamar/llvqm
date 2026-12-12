@@ -60,6 +60,26 @@ controls include a missing basis change, an added global phase and an incomplete
 proof in a temporary copy. With both `llvm-as` and `llvm-dis` on PATH, the
 conversion tests also pass through bitcode.
 
+### Mathlib-free integration tests
+
+With the Python environment above and LLVM's `llvm-as` and `llvm-dis` on
+`PATH`, run the CI checks from the repository root.
+
+```sh
+env -u LEAN_PATH -u LEAN_SRC_PATH lake -d ci --wfail test
+LLVQM_CLI="$PWD/ci/.lake/build/bin/llvqm" \
+  /tmp/llvqm-bell/bin/python experiments/ibm-bell/test_integration.py -v Integration
+```
+
+This suite exercises both Bell basis circuits with the Mathlib-free CLI
+and compares the compiled operator, measurement mapping, and ideal
+probabilities. It also checks that seeded Aer runs with the bundled
+Torino noise model produce correlated outcomes in both bases. GitHub
+Actions runs the suite in an isolated network namespace. The full suite
+also rechecks the Mathlib Bell certificates.
+
+### Snapshot and layouts
+
 No IBM account, token or remote job is used. The [IBM fake backend](https://quantum.cloud.ibm.com/docs/en/guides/local-testing-mode)
 is `FakeTorino` with a snapshot dated 2025-02-26. Qiskit Aer simulates the
 compiled instructions using the snapshot noise model and the density-matrix

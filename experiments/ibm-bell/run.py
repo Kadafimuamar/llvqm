@@ -18,7 +18,7 @@ from qiskit_ibm_runtime.fake_provider import FakeTorino
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-CLI = ROOT / ".lake/build/bin/llvqm"
+CLI = Path(os.environ.get("LLVQM_CLI", ROOT / ".lake/build/bin/llvqm")).resolve()
 SHOTS = 4096
 TRANSPILE_SEED = 22
 EXPECTED = {"00": 0.5, "01": 0.0, "10": 0.0, "11": 0.5}
@@ -29,22 +29,29 @@ def convert(*args, source):
                                    env={**os.environ, "LLVQM_PYTHON": sys.executable})
 
 
-def verified_sources():
-    files = [HERE / f"{basis}.qasm" for basis in ("zz", "xx")]
-    inputs = {path: path.read_bytes() for path in files}
-    # Re-elaborate include_str against the current files on every run.
-    for args in (["build", "LLVQM.Quantum", "llvqm"],
-                 ["env", "lean", "-DwarningAsError=true", str(HERE / "Verify.lean")]):
-        subprocess.run(["lake", *args], cwd=ROOT, stdout=sys.stderr, check=True)
+def read_sources():
+    files = (HERE / f"{basis}.qasm" for basis in ("zz", "xx"))
+    return {path: path.read_bytes() for path in files}
+
+
+def check_source_round_trips(inputs):
     for path, data in inputs.items():
         if data != path.read_bytes():
             raise RuntimeError(f"{path} changed during verification")
-        # Exercise the text readers in addition to the LLQ certificate.
         ir = convert("to-ir", "--from", "qasm", source=data)
         qir = convert("to-qir", source=ir)
         if convert("to-qasm", "--from", "qir", source=qir) != data:
             raise ValueError(f"LLVQM text round trip failed for {path.name}")
     return {path.stem: data for path, data in inputs.items()}
+
+
+def verified_sources():
+    inputs = read_sources()
+    # Re-elaborate include_str against the current files on every run.
+    for args in (["build", "LLVQM.Quantum", "llvqm"],
+                 ["env", "lean", "-DwarningAsError=true", str(HERE / "Verify.lean")]):
+        subprocess.run(["lake", *args], cwd=ROOT, stdout=sys.stderr, check=True)
+    return check_source_round_trips(inputs)
 
 
 def calibration(target, edge):
@@ -83,11 +90,11 @@ def validate_isa(circuit, target, pair, reference):
     # H ⊗ H fixes the Bell state, so probabilities alone cannot detect a lost
     # basis change. Include the phase recorded by the transpiler.
     if not np.allclose(Operator(reduced).data, reference.data, rtol=0, atol=1e-12):
-        raise ValueError("Compiled operator differs from the certified circuit")
+        raise ValueError("Compiled operator differs from the reference circuit")
     ideal = Statevector.from_instruction(reduced).probabilities_dict()
     deviation = max(abs(float(ideal.get(key, 0)) - p) for key, p in EXPECTED.items())
     if not deviation <= 1e-12:
-        raise ValueError(f"Ideal output disagrees with the Lean proof by {deviation}")
+        raise ValueError(f"Ideal output differs from the expected Bell distribution by {deviation}")
 
 
 def main():

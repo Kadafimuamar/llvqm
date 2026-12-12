@@ -11,6 +11,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+# On macOS, Aer can register an OpenMP fork handler that opens shared memory
+# before subprocess execs the Lean CLI. All subprocesses exec a fresh program.
+if sys.platform == "darwin":
+    os.environ.setdefault("KMP_INIT_AT_FORK", "FALSE")
+
 import numpy as np
 from qiskit import QuantumCircuit, qasm3, qpy
 from qiskit.circuit import Parameter
@@ -22,7 +27,7 @@ from qiskit_ibm_runtime.fake_provider import FakeTorino
 
 import run
 
-CLI = run.ROOT / ".lake/build/bin/llvqm"
+CLI = run.CLI
 HEADER = 'OPENQASM 3.0; include "stdgates.inc"; '
 
 
@@ -62,7 +67,7 @@ def u_matrix(theta, phi, lam):
 class Integration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.sources = run.verified_sources()
+        cls.sources = run.check_source_round_trips(run.read_sources())
 
     def test_all_transpiler_directions(self):
         sources = {
@@ -89,7 +94,8 @@ class Integration(unittest.TestCase):
         expected = qasm3.loads(sources["qasm"].decode())
         check_matrix(circuit.remove_final_measurements(inplace=False),
                      Operator(expected.remove_final_measurements(inplace=False)).data)
-        counts = AerSimulator().run(circuit, shots=128, seed_simulator=42).result().get_counts()
+        simulator = AerSimulator(max_parallel_threads=1)
+        counts = simulator.run(circuit, shots=128, seed_simulator=42).result().get_counts()
         self.assertEqual(set(counts), {"00", "11"})
 
         with tempfile.TemporaryDirectory() as temp:
@@ -219,7 +225,8 @@ class Integration(unittest.TestCase):
         serialized = run.convert("to-qiskit", "--from", "qasm", source=source.encode())
         circuit = load_qpy(serialized)
         self.assertEqual(circuit.num_clbits, 2)
-        self.assertEqual(AerSimulator().run(circuit, shots=16).result().get_counts(), {"01": 16})
+        simulator = AerSimulator(max_parallel_threads=1)
+        self.assertEqual(simulator.run(circuit, shots=16).result().get_counts(), {"01": 16})
         reversed_measurements = QuantumCircuit(2, 2)
         reversed_measurements.x(1)
         reversed_measurements.measure(0, 1)
@@ -229,6 +236,32 @@ class Integration(unittest.TestCase):
         self.assertEqual(run.convert("to-ir", "--from", "qiskit", source=serialized), ir)
         implicit = HEADER + "qubit[2] q; bit[2] result; x q[1]; result[0]=measure q[1]; result[1]=measure q[0];"
         self.assertEqual(run.convert("to-ir", "--from", "qasm", source=implicit.encode()), ir)
+
+    def test_torino_snapshot(self):
+        backend = FakeTorino()
+        pair = (92, 99)
+        pm = generate_preset_pass_manager(
+            backend=backend, initial_layout=list(pair), optimization_level=1,
+            seed_transpiler=run.TRANSPILE_SEED,
+        )
+        simulator = AerSimulator.from_backend(backend, method="density_matrix", max_parallel_threads=1)
+        self.assertFalse(simulator.options.noise_model.is_ideal())
+        shots = 512
+        for basis, source in self.sources.items():
+            with self.subTest(basis=basis):
+                ir = run.convert("to-ir", "--from", "qasm", source=source)
+                readout = b"measure q0\nmeasure q1\n"
+                self.assertTrue(ir.endswith(readout))
+                with_pair = ir.removesuffix(readout) + b"gate x q0\ngate x q0\n" + readout
+                optimized = run.convert("opt", "--passes=cancel-x", "--verify-each", source=with_pair)
+                self.assertEqual(optimized, ir)
+                compiled = pm.run(load_qpy(run.convert("to-qiskit", source=optimized)))
+                reference = qasm3.loads(source.decode()).remove_final_measurements(inplace=False)
+                run.validate_isa(compiled, backend.target, pair, Operator(reference))
+                counts = simulator.run(compiled, shots=shots, seed_simulator=532).result().get_counts()
+                self.assertEqual(sum(counts.values()), shots)
+                self.assertFalse(set(counts) - set(run.EXPECTED))
+                self.assertGreater((counts.get("00", 0) + counts.get("11", 0)) / shots, 0.9)
 
     def test_missing_x_basis_change(self):
         backend = FakeTorino()
@@ -247,6 +280,12 @@ class Integration(unittest.TestCase):
                 run.validate_isa(compiled, backend.target, pair, reference)
             with self.assertRaisesRegex(ValueError, "operator differs"):
                 run.validate_isa(pm.run(zz), backend.target, pair, reference)
+
+
+class Certificates(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.sources = run.verified_sources()
 
     def test_certificate_rejects_sorry_even_without_fatal_warnings(self):
         with tempfile.TemporaryDirectory() as temp:

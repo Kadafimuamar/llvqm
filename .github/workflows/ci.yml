@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lean-and-local-quantum:
+    name: Lean proofs and local IBM model
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: "false"
+          use-github-cache: "false"
+          use-mathlib-cache: "false"
+
+      - name: Check pass proofs and test the CLI
+        run: env -u LEAN_PATH -u LEAN_SRC_PATH lake -d ci --wfail test
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install local integration test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm
+          command -v llvm-as
+          command -v llvm-dis
+          python -m venv "$RUNNER_TEMP/llvqm-ci"
+          "$RUNNER_TEMP/llvqm-ci/bin/python" -m pip install -r experiments/ibm-bell/requirements.txt
+
+      - name: Test conversions and the IBM Torino model without network access
+        run: |
+          sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- /usr/bin/env \
+            PATH="$PATH" LLVQM_CLI="$PWD/ci/.lake/build/bin/llvqm" \
+            "$RUNNER_TEMP/llvqm-ci/bin/python" experiments/ibm-bell/test_integration.py -v Integration

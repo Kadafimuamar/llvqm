@@ -1,6 +1,6 @@
 import LLVQM
 import LLVQM.IR.Diagnostics
-import LLVQM.IR.Passes
+import LLVQM.IR.PassCore
 
 open LLVQM
 
