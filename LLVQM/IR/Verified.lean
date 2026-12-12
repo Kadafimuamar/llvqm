@@ -1,6 +1,7 @@
 import LLVQM.IR.Backend
 import LLVQM.IR.Period
 import LLVQM.IR.PassProofs
+import LLVQM.IR.RuleProofs
 import LLVQM.IR.Examples.Bell
 import LLVQM.IR.Examples.Conjugation
 import LLVQM.IR.Examples.Presentations
@@ -21,6 +22,8 @@ run_cmd do
       ``Module.realizable_of_lower, ``Call.ofMachine_matrix, ``gate_reducePi, ``Bell.lower,
       ``Module.evaluate_matrix, ``Module.evaluate_readout, ``Module.readout_sum,
       ``Pass.interface, ``Pass.preservesAssumptions, ``Pass.preservesCircuit, ``Pass.preservesReadout,
+      ``Rule.cancelX_sound, ``Rule.certifiedCancelX, ``Rule.certifiedMergeRz,
+      ``Rule.rewriteRz_preservesCircuit, ``Rule.rewriteRz_preservesReadout,
       ``Context.emptyTerminal, ``Context.binaryLimit, ``eval_preservesFiniteProducts,
       ``HArrow_sq, ``HArrow_eval, ``Assignment.coefficient_preserves,
       ``Closed.supports, ``Closed.eval_spin, ``Closed.gate_entry, ``Closed.gate_eval,

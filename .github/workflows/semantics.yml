@@ -23,31 +23,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download Lean 4.36.0 for Linux
-        run: |
-          tag=v4.36.0
-          test "$(<lean-toolchain)" = "leanprover/lean4:$tag"
-          archive="lean-${tag#v}-linux.tar.zst"
-          download="$RUNNER_TEMP/$archive"
-          lean_dir="$RUNNER_TEMP/lean-$tag"
-          curl --fail --location --retry 3 --output "$download" \
-            "https://github.com/leanprover/lean4/releases/download/$tag/$archive"
-          printf '%s  %s\n' 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb "$download" |
-            sha256sum --check
-          mkdir -p "$lean_dir"
-          tar --zstd --extract --file="$download" --directory="$lean_dir" --strip-components=1
-          "$lean_dir/bin/lean" --version
-          printf '%s\n' "$lean_dir/bin" >> "$GITHUB_PATH"
-
-      - name: Download prebuilt Mathlib imports
-        run: |
-          imports="$(git grep -h -o -E '^((public|private|meta)[[:space:]]+)*import[[:space:]]+Mathlib(\.[[:alnum:]_]+)*' \
-            -- '*.lean' | awk '{print $NF}' | sort -u)"
-          modules=()
-          while IFS= read -r module; do
-            modules+=("$module")
-          done <<< "$imports"
-          lake exe cache get "${modules[@]}"
+      - uses: ./.github/actions/setup-exact-lean
 
       - name: Check exact IR semantics and audit their axioms
         run: lake --wfail build LLVQM.IR.Verified

@@ -1,16 +1,19 @@
 # Python pass-ordering environment
 
-Use Python 3.12.16 and the packages pinned in [requirements.txt](requirements.txt).
+Use CPython 3.12.16 as pinned in [`.python-version`](../.python-version) and
+the packages pinned in [requirements.txt](requirements.txt).
 The environment uses the same Lean optimizer built by the Mathlib-free CI.
 Run these commands from the repository root.
 
 ```sh
 env -u LEAN_PATH -u LEAN_SRC_PATH lake -d ci --wfail test
 python3.12 -m venv /tmp/llvqm-rl
-/tmp/llvqm-rl/bin/python -m pip install -r python/requirements.txt
+/tmp/llvqm-rl/bin/python -I -m pip install --no-deps --only-binary=:all: -r python/requirements.txt
+/tmp/llvqm-rl/bin/python -I -m pip check
+/tmp/llvqm-rl/bin/python -I ci/check_python_environment.py python/requirements.txt
 export PYTHONPATH="$PWD/python"
 export LLVQM_CLI="$PWD/ci/.lake/build/bin/llvqm"
-/tmp/llvqm-rl/bin/python -m unittest discover -s python/tests -v
+/tmp/llvqm-rl/bin/python -s -m unittest discover -s python/tests -v
 ```
 
 ## Optimizer interface
@@ -67,9 +70,10 @@ public output order. `gate_names` defines the vocabulary's order.
   budget sets `truncated`. Reset starts the next episode in both cases.
   `info` carries the circuit index, canonical LLQ, cost, and applied pass.
 
-CI checks the optimizer protocol and the Gymnasium episode contract in a
-network-isolated process. The existing IBM Torino snapshot evaluation
-continues to run in its own CI step.
+The independent [Python workflow](../.github/workflows/python.yml) checks
+the optimizer protocol and Gymnasium episode contract in a network-isolated
+process. It also runs the certified corpus regression in a separate virtual
+environment with the Python standard library.
 
 ## Pass-ordering pilot
 

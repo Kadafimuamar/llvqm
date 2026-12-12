@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "name": "merge-rz",
+  "wires": [
+    "q"
+  ],
+  "angles": [
+    "a",
+    "b"
+  ],
+  "requires": [
+    "phase"
+  ],
+  "angle_equalities": [],
+  "lhs": [
+    {
+      "gate": "rz",
+      "angles": [
+        "a"
+      ],
+      "wires": [
+        "q"
+      ]
+    },
+    {
+      "gate": "rz",
+      "angles": [
+        "b"
+      ],
+      "wires": [
+        "q"
+      ]
+    }
+  ],
+  "rhs": [
+    {
+      "gate": "rz",
+      "angles": [
+        "a+b"
+      ],
+      "wires": [
+        "q"
+      ]
+    }
+  ]
+}

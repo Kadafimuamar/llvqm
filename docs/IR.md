@@ -304,6 +304,9 @@ Standard output carries the final LLQ when `-o` is omitted.
 `--json` emits the checked final LLQ and its structured circuit data in
 the [optimizer JSON schema](../python/README.md#optimizer-interface).
 
+[Optimization rule format v1](Rules.md) describes local rewrite candidates,
+their exact angle conditions, and the Lean certificate interface.
+
 Import `LLVQM.IR.Passes` to access `IR.Pass.run`. The Mathlib-free Lean proof
 covers every standard pass. It proves the involution laws for X, CX, and
 CCX acting on basis amplitudes. It also checks that the passes preserve

@@ -1,4 +1,5 @@
 import LLVQM
+import LLVQM.IR.RuleRewrite
 import LLVQM.LLQ.Checker
 
 open LLVQM
@@ -497,6 +498,68 @@ private def testOptimizerCLI : IO Unit := do
   let result ← run #["opt", "--passes=cancel-x", "--verify-each", "-"] (some long)
   expect (result.exitCode == 0 && result.stdout == "llq 1\nqubit q\nmeasure q\n") "large gate stream"
 
+private def testRules : IO Unit := do
+  let source := r#"{
+    "schema_version": 1, "name": "cancel-full-phase",
+    "wires": ["q"], "angles": ["a", "b"],
+    "requires": ["phase", "cyclotomic"],
+    "angle_equalities": [{"lhs": "a+b", "rhs": "2*pi"}],
+    "lhs": [{"gate": "p", "angles": ["a"], "wires": ["q"]},
+            {"gate": "p", "angles": ["b"], "wires": ["q"]}],
+    "rhs": []
+  }"#
+  let checked ← getOk (IR.Rule.parse source)
+  let rule := checked.rule
+  let decoded ← getOk (IR.Rule.parse checked.render)
+  expect (decide (decoded.rule = rule)) "rule JSON round trip"
+  let result := rule.instantiate (· + 3) (fun s =>
+    if s == "a" then [⟨1/2, "pi"⟩] else [⟨3/2, "pi"⟩]) rule.lhs
+  expect (decide (result = [⟨.p, [[⟨1/2, "pi"⟩]], [3]⟩, ⟨.p, [[⟨3/2, "pi"⟩]], [3]⟩]))
+    "instantiate with exact pi and a nonlocal wire"
+  let cx : IR.Rule := {
+    name := "cancel-cx"
+    wires := ["control", "target"]
+    lhs := [⟨.cx, [], [0, 1]⟩, ⟨.cx, [], [0, 1]⟩]
+    rhs := [] }
+  let cx ← getOk cx.validate
+  let controlFirst := cx.rule.instantiate (fun i => if i == 0 then 7 else 2) (fun _ => []) cx.rule.lhs
+  expect ((controlFirst.map IR.Call.wires) == [[7, 2], [7, 2]]) "ordered control and target"
+  rejects (IR.Rule.parse (source.replace "\"schema_version\": 1" "\"schema_version\": 2"))
+    "unknown rule version"
+  rejects (IR.Rule.parse (source.replace "\"rhs\": []" "\"rhs\": [], \"proof_status\": \"certified\""))
+    "unrecognized certificate fields"
+  rejects (IR.Rule.parse (source.replace "\"a\", \"b\"" "\"a\", \"b\", \"unbound\""))
+    "uncaptured angle declaration"
+  rejects (IR.Rule.parse (source.replace "2*pi" "6.283185307179586")) "decimal rule angle"
+  rejects ({ rule with requires := [] }.validate) "missing phase requirement"
+  rejects ({ cx.rule with rhs := [⟨.cx, [], [0, 0]⟩] }.validate) "repeated gate operand"
+  rejects ({ cx.rule with rhs := [⟨.x, [], [2]⟩] }.validate) "undeclared replacement wire"
+  rejects ({ cx.rule with rhs := [⟨.p, [[⟨1/2, "pi"⟩]], [0]⟩], requires := [.phase] }.validate)
+    "exact pi requires the cyclotomic law"
+
+private def testCorpusRewrite : IO Unit := do
+  let header := "llq 1\nangle theta\nqubit control\nqubit target\n"
+  let source := header ++ "gate rz pi/4 target\ngate rz -1/3 target\ngate rz theta target\n" ++
+    "gate rz pi control\ngate cx control target\ngate rz 1/7 target\nmeasure target\nmeasure control\n"
+  let module ← getOk (fromIR source)
+  let original := module.program
+  let (optimized, trace) := IR.Rule.rewriteRz original
+  let result ← getOk optimized.validate
+  let expected := source.replace "gate rz pi/4 target\ngate rz -1/3 target\ngate rz theta target\n"
+    "gate rz pi/4+-1/3+theta target\n"
+  expect (result.render == expected && trace.map IR.Rule.RzStep.position == [0, 0])
+    "same-wire RZ run merges rational, pi and symbolic terms"
+  expect (optimized.assumptions == original.assumptions && optimized.outputs == original.outputs)
+    "coefficient assumptions and readout remain equal"
+  let replayed ← getOk (IR.Rule.replayRz original trace)
+  expect (decide (replayed = optimized)) "recorded rewrite replay"
+  expect (IR.Rule.rewriteRz optimized).2.isEmpty "no remaining adjacent RZ pairs"
+  match trace with
+  | first :: rest =>
+    let corrupted := { first with pair := { first.pair with wire := 0 } }
+    rejects (IR.Rule.replayRz original (corrupted :: rest)) "mismatched trace wire"
+  | [] => throw (IO.userError "expected a nonempty rewrite trace")
+
 def main : IO Unit := do
   testPrograms
   testMachine
@@ -509,4 +572,6 @@ def main : IO Unit := do
   testIRPeriods
   testIRAdapters
   testOptimizerCLI
+  testRules
+  testCorpusRewrite
   IO.println "All LLVQM tests passed."
