@@ -3,9 +3,23 @@ version = "0.1.0"
 defaultTargets = ["LLVQM", "llvqm"]
 testDriver = "tests"
 
+[[input_file]]
+name = "bellSource"
+path = "examples/bell.llq"
+
+[[input_file]]
+name = "rotationsSource"
+path = "examples/rotations.llq"
+
 [[lean_lib]]
 name = "LLVQM"
-globs = ["LLVQM", "LLVQM.Quantum"]
+globs = ["LLVQM", "LLVQM.IR", "LLVQM.IR.Verified", "LLVQM.Quantum", "LLVQM.LLQ"]
+
+# Only the proofs that embed these inputs need to be re-elaborated.
+[[lean_lib]]
+name = "IRExamples"
+roots = ["LLVQM.IR.Examples.Bell", "LLVQM.IR.Examples.Rotations"]
+needs = ["bellSource", "rotationsSource"]
 
 [[lean_exe]]
 name = "llvqm"
@@ -14,6 +28,7 @@ root = "Main"
 [[lean_exe]]
 name = "tests"
 root = "Tests"
+needs = ["LLVQM"]
 
 [[require]]
 name = "mathlib"

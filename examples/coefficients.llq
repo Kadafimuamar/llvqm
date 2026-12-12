@@ -1,0 +1,11 @@
+llq 1
+theory Custom
+op root 0
+op f 1
+axiom 1 ?0 f f = ?0
+bind h root f
+axiom 0 root f star = root f
+axiom 0 2 root f * root f * = 1
+qubit a
+gate h a
+measure a

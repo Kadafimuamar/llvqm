@@ -1,0 +1,266 @@
+import LLVQM.IR.Syntax
+import LLVQM.IR.Postfix
+
+/-! LLVQM IR 1 uses a declaration section, unitary gates, then an ordered readout.
+    The checker constructs a derivation of the declarative transition rules. -/
+namespace LLVQM.IR
+
+structure Equation where
+  vars : Nat
+  lhs : List String
+  rhs : List String
+  deriving Repr, DecidableEq
+
+inductive Feature where
+  | hadamard | phase | cyclotomic | half
+  deriving Repr, DecidableEq, Inhabited
+
+structure Call where
+  gate : Gate
+  args : List Angle
+  wires : List Nat
+  deriving Repr, DecidableEq
+
+structure Program where
+  theory : Option String := none
+  ops : List (String × Nat) := []
+  laws : List Equation := []
+  imports : List Feature := []
+  hTerm : List String := ["h"]
+  params : List String := []
+  qubits : List String := []
+  code : List Call := []
+  outputs : List Nat := []
+  deriving Repr, DecidableEq
+
+def feature? : String → Option Feature
+  | "hadamard" => some .hadamard
+  | "phase" => some .phase
+  | "cyclotomic" => some .cyclotomic
+  | "half" => some .half
+  | _ => none
+
+def Call.needs (c : Call) : List Feature :=
+  let angles : List Feature :=
+    if c.args.isEmpty then [] else
+      if c.args.any (fun a => a.any (·.symbol == "pi")) then [.phase, .cyclotomic] else [.phase]
+  let fixed : List Feature := match c.gate with
+    | .h | .ch | .rx | .crx => [.hadamard]
+    | .sx => [.hadamard, .cyclotomic]
+    | .y | .cy | .s | .sdg | .t | .tdg => [.cyclotomic]
+    | .ry | .cry | .u | .u3 | .cu => [.half, .cyclotomic]
+    | _ => []
+  fixed ++ angles
+
+def Program.needs (p : Program) : List Feature := (p.code.flatMap Call.needs).eraseDups
+
+def Program.assumptions (p : Program) : List Feature :=
+  if p.theory.isSome then p.imports else p.needs
+
+def Program.declared (p : Program) : Theory where
+  law {n} t u := ∃ e ∈ p.laws, e.vars = n ∧ readTerm p.ops n e.lhs = some t ∧
+      readTerm p.ops n e.rhs = some u
+
+theorem Program.declared_sound {p : Program} {n} {a b : Term n} (h : p.declared.law a b) :
+    ∃ e ∈ p.laws, e.vars = n ∧ ParsesTerm p.ops n e.lhs a ∧ ParsesTerm p.ops n e.rhs b := by
+  obtain ⟨e,he,hn,l,r⟩ := h
+  exact ⟨e,he,hn,readTerm_sound l,readTerm_sound r⟩
+
+def Program.coeffH (p : Program) : Term 0 :=
+  (readTerm p.ops 0 p.hTerm).getD (.const "h")
+
+instance (p : Program) {n} (a b : Term n) : Decidable (p.declared.law a b) := by
+  unfold Program.declared
+  dsimp
+  infer_instance
+
+def adj {n} (a : Term n) : Term n := .app .adj fun _ => a
+
+def Program.explicitH (p : Program) : Prop :=
+  p.declared.law (adj p.coeffH) p.coeffH ∧
+  p.declared.law ((1 + 1) * p.coeffH * p.coeffH) 1
+
+instance (p : Program) : Decidable p.explicitH := by unfold Program.explicitH; infer_instance
+
+/-- A checked derivation of the H laws from a self-adjoint root and its inverse. -/
+def Program.inverseH (p : Program) : Prop :=
+  p.declared.law (adj (Term.const "s" : Term 0)) (.const "s") ∧
+  p.declared.law ((Term.const "s" : Term 0) * .const "s") (1 + 1) ∧
+  p.declared.law (.const "s" * p.coeffH) 1
+
+instance (p : Program) : Decidable p.inverseH := by unfold Program.inverseH; infer_instance
+
+def Program.provides (p : Program) (r : Feature) : Prop :=
+  r ∈ p.assumptions ∨ (r = .hadamard ∧ (p.explicitH ∨ p.inverseH))
+
+instance (p : Program) (r : Feature) : Decidable (p.provides r) := by
+  unfold Program.provides Program.explicitH Program.inverseH; infer_instance
+
+def Program.decl (p : Program) : Prop := p.code = [] ∧ p.outputs = []
+instance (p : Program) : Decidable p.decl := by unfold Program.decl; infer_instance
+
+def Program.fresh (p : Program) (s : String) : Prop :=
+  ident s = true ∧ s ∉ ["pi","π","h","neg","star"] ∧
+  s ∉ p.params ∧ s ∉ p.qubits ∧ p.ops.lookup s = none
+instance (p : Program) (s : String) : Decidable (p.fresh s) := by
+  unfold Program.fresh; infer_instance
+
+def address (p : Program) (s : String) : Option Nat :=
+  if s ∈ p.qubits then some (p.qubits.idxOf s) else none
+
+def ResolvesWire (p : Program) (name : String) (i : Nat) : Prop :=
+  p.qubits[i]? = some name
+
+theorem address_sound {p s i} (h : address p s = some i) : ResolvesWire p s i := by
+  unfold address at h
+  split at h
+  · rename_i hm
+    cases h
+    unfold ResolvesWire
+    have hi := List.idxOf_lt_length_of_mem hm
+    rw [List.getElem?_eq_getElem hi, List.getElem_idxOf hi]
+  · cases h
+
+def Operands (p : Program) (s : String) (c : Call) : Prop :=
+  p.outputs = [] ∧ c.gate.name = s ∧
+  c.args.length = c.gate.parameters ∧ c.wires.length = c.gate.arity ∧
+  c.wires.Nodup ∧ ∀ i ∈ c.wires, i < p.qubits.length
+
+instance (p : Program) (s : String) (c : Call) : Decidable (Operands p s c) := by
+  unfold Operands; infer_instance
+
+/-- Gate operands and angles are checked separately. The last operands are wires. -/
+def Fits (p : Program) (s : String) (xs : List String) (c : Call) : Prop :=
+  Operands p s c ∧
+  FieldsOf (ParsesAngle p.params) (xs.take c.gate.parameters) c.args ∧
+  FieldsOf (ResolvesWire p) (xs.drop c.gate.parameters) c.wires
+
+inductive Step : Program → Line → Program → Prop where
+  | theory (s) (v : ident s = true) : Step {} (.theory s) {theory := some s}
+  | use (p s f) (d : p.decl) (e : p.theory.isSome) (v : feature? s = some f) :
+      Step p (.use s) {p with imports := f :: p.imports}
+  | op (p s k n) (d : p.decl) (v : p.fresh s) (a : k.toNat? = some n) :
+      Step p (.op s k) {p with ops := (s,n) :: p.ops}
+  | law (p k xs e) (d : p.decl) (a : k.toNat? = some e.vars)
+      (splitEq : xs = e.lhs ++ "=" :: e.rhs)
+      (l : ∃ a, ParsesTerm p.ops e.vars e.lhs a)
+      (r : ∃ b, ParsesTerm p.ops e.vars e.rhs b) :
+      Step p (.law k xs) {p with laws := e :: p.laws}
+  | bindH (p xs) (d : p.decl) (a : p.hTerm = ["h"] ∧ xs ≠ ["h"])
+      (v : ∃ a, ParsesTerm p.ops 0 xs a) :
+      Step p (.bind "h" xs) {p with hTerm := xs}
+  | angle (p s) (d : p.decl) (v : p.fresh s) :
+      Step p (.angle s) {p with params := s :: p.params}
+  | qubit (p s) (d : p.decl) (v : p.fresh s) :
+      Step p (.qubit s) {p with qubits := p.qubits ++ [s]}
+  | gate (p s xs c) (v : Fits p s xs c) :
+      Step p (.gate s xs) {p with code := p.code ++ [c]}
+  | measure (p s i) (a : ResolvesWire p s i) (v : i ∉ p.outputs) :
+      Step p (.measure s) {p with outputs := p.outputs ++ [i]}
+
+inductive Elaborates : Program → List Line → Program → Prop
+  | nil (p) : Elaborates p [] p
+  | cons {p q r l ls} : Step p l q → Elaborates q ls r → Elaborates p (l :: ls) r
+
+def elaborate (p : Program) (l : Line) : Except String { q // Step p l q } :=
+  match l with
+  | .theory s => do
+    if a : p = {} then
+      if b : ident s = true then return ⟨_, a.symm ▸ Step.theory s b⟩
+    throw "theory must be the first statement and have a valid name"
+  | .use s => do
+    if d : p.decl ∧ p.theory.isSome then
+      if h : (feature? s).isSome then
+        return ⟨_, .use _ _ _ d.1 d.2 (Option.some_get h).symm⟩
+    throw s!"unknown feature or missing explicit theory: {s}"
+  | .op s k => do
+    if d : p.decl ∧ p.fresh s then
+      if a : k.toNat?.isSome then
+        return ⟨_, .op _ _ _ _ d.1 d.2 (Option.some_get a).symm⟩
+    throw s!"invalid operation: {s}"
+  | .law k xs => do
+    let some n := k.toNat? | throw "expected variable count"
+    let e : Equation := ⟨n, xs.takeWhile (· != "="), (xs.dropWhile (· != "=")).drop 1⟩
+    if h : p.decl ∧ k.toNat? = some e.vars ∧ xs = e.lhs ++ "=" :: e.rhs ∧
+        (readTerm p.ops e.vars e.lhs).isSome ∧ (readTerm p.ops e.vars e.rhs).isSome then
+      return ⟨_, .law _ _ _ _ h.1 h.2.1 h.2.2.1
+        (term_exists h.2.2.2.1) (term_exists h.2.2.2.2)⟩
+    throw "invalid equation or undefined operand"
+  | .bind name xs => do
+    if a : name = "h" then
+      if h : p.decl ∧ (p.hTerm = ["h"] ∧ xs ≠ ["h"]) ∧ (readTerm p.ops 0 xs).isSome then
+        return ⟨_, a.symm ▸ Step.bindH p xs h.1 h.2.1 (term_exists h.2.2)⟩
+    throw "expected one nontrivial, closed binding for h"
+  | .angle s => do
+    if h : p.decl ∧ p.fresh s then return ⟨_, .angle _ _ h.1 h.2⟩
+    throw s!"invalid angle declaration: {s}"
+  | .qubit s => do
+    if h : p.decl ∧ p.fresh s then return ⟨_, .qubit _ _ h.1 h.2⟩
+    throw s!"invalid qubit declaration: {s}"
+  | .gate s xs => do
+    let some g := Gate.all.find? (·.name == s) | throw s!"unknown gate: {s}"
+    let some a := (xs.take g.parameters).mapM (angle? p.params) | throw s!"invalid angle for {s}"
+    let some w := (xs.drop g.parameters).mapM (address p) | throw s!"unknown wire for {s}"
+    let c : Call := ⟨g, a, w⟩
+    if h : Operands p s c ∧ (xs.take g.parameters).mapM (angle? p.params) = some a ∧
+        (xs.drop g.parameters).mapM (address p) = some w then
+      return ⟨_, .gate p s xs c ⟨h.1, fieldsOf_map angle_sound h.2.1,
+        fieldsOf_map address_sound h.2.2⟩⟩
+    throw s!"invalid operands or gate after measurement: {s}"
+  | .measure s => do
+    let some i := address p s | throw s!"unknown measurement: {s}"
+    if h : address p s = some i ∧ i ∉ p.outputs then return ⟨_, .measure _ _ _ (address_sound h.1) h.2⟩
+    throw s!"duplicate measurement: {s}"
+
+def scan (p : Program) (ls : List Line) : Except String { q // Elaborates p ls q } :=
+  match ls with
+  | [] => .ok ⟨p, .nil p⟩
+  | l :: rest => do
+    let q ← elaborate p l
+    let r ← scan q.val rest
+    return ⟨r.val, .cons q.property r.property⟩
+
+def Valid (ls : List Line) (p : Program) : Prop :=
+  Elaborates {} ls p ∧ ∀ c ∈ p.code, ∀ f ∈ c.needs, p.provides f
+
+theorem infer_sound (p : Program) (h : p.theory = none) :
+    ∀ c ∈ p.code, ∀ f ∈ c.needs, p.provides f := by
+  intro c hc f hf
+  left
+  simp [Program.assumptions, h, Program.needs, List.mem_eraseDups]
+  exact ⟨c, hc, hf⟩
+
+def check (ls : List Line) : Except String {p // Valid ls p} := do
+  let q ← scan {} ls
+  let p := q.val
+  if ht : p.theory = none then
+    return ⟨p, q.property, infer_sound p ht⟩
+  if h : ∀ c ∈ p.code, ∀ f ∈ c.needs, p.provides f then
+    return ⟨p, q.property, h⟩
+  let missing := p.code.zipIdx.flatMap fun (c,i) =>
+    (c.needs.eraseDups.filter fun f => !decide (p.provides f)).map fun f => (i+1, c.gate.name, f)
+  throw s!"unproved requirements: {repr missing}"
+
+theorem check_sound {ls : List Line} {p : Program} (h : (check ls).map Subtype.val = .ok p) :
+    Valid ls p := by
+  cases he : check ls with
+  | error e => rw [he] at h; cases h
+  | ok q => rw [he] at h; cases h; exact q.property
+
+def read (s : String) : Except String Program := do
+  let ls ← parse s
+  return (← check ls).val
+
+theorem frontend_sound {s : String} {p : Program} (h : read s = .ok p) :
+    ∃ ls, Grammar s ls ∧ Valid ls p := by
+  unfold read at h
+  cases he : parse s with
+  | error => rw [he] at h; cases h
+  | ok ls =>
+    refine ⟨ls, parse_sound he, ?_⟩
+    rw [he] at h
+    cases hc : check ls with
+    | error => simp [hc, bind, Except.bind] at h
+    | ok q => simp [hc, bind, Except.bind, pure, Except.pure] at h; subst p; exact q.property
+
+end LLVQM.IR

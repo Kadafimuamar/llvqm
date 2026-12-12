@@ -1,4 +1,5 @@
 import LLVQM
+import LLVQM.LLQ.Checker
 
 open LLVQM
 
@@ -154,6 +155,31 @@ private def testReader : IO Unit := do
       ("ret i64 0", "ret void"), ("\"entry_point\"", "\"entry_point\" \"entry_point\"")] do
     expect (src.contains a) s!"missing test fixture {a}"
     rejects (fromQIR (src.replace a b)) s!"{a} -> {b}"
+  let hDecl := "declare void @__quantum__qis__h__body(ptr)"
+  for replacement in ["", hDecl ++ " #1", hDecl ++ " \"irreversible\"", hDecl ++ " #8",
+      hDecl.replace "ptr" "double", hDecl ++ "\n" ++ hDecl] do
+    rejects (fromQIR (src.replace hDecl replacement)) replacement
+  discard (getOk (fromQIR (src ++ "\ndeclare void @__quantum__qis__mz__body_extra(ptr)\n")))
+  let guarded ← getOk (fromOpenQASM "qubit q; bit b=measure q; if (b) h q; else x q;")
+  let branchIR := toQIR guarded
+  let readQIS := branchIR.replace "@__quantum__rt__read_result" "@__quantum__qis__read_result__body"
+  let readDecl := "declare i1 @__quantum__qis__read_result__body(ptr readonly)"
+  expect (readQIS.contains readDecl) "missing QIS read fixture"
+  expect ((← getOk (fromQIR readQIS)).circuit == guarded.circuit) "QIS read declaration"
+  for replacement in ["", readDecl.replace "i1" "void", readDecl ++ " #1"] do
+    rejects (fromQIR (readQIS.replace readDecl replacement)) "invalid QIS read declaration"
+  for sym in ["h", "x"] do
+    let decl := s!"declare void @__quantum__qis__{sym}__body(ptr)"
+    rejects (fromQIR (branchIR.replace decl (decl ++ " #1"))) "irreversible operation in arm"
+  let withFlag := fun (behavior : Nat) (data : String) =>
+    (src.replace "!0, !1, !2, !3" "!0, !1, !2, !3, !4") ++
+      "\n!4 = !{i32 " ++ toString behavior ++ ", !\"extra\", " ++ data ++ "}\n"
+  for merge in [1, 3, 4, 8, 9] do
+    rejects (fromQIR (withFlag merge "i32 1")) "unsupported module flag behavior"
+  for merge in [2, 7] do discard (getOk (fromQIR (withFlag merge "i32 1")))
+  for merge in [5, 6] do discard (getOk (fromQIR (withFlag merge "!{i32 1}")))
+  rejects (fromQIR (withFlag 5 "!42")) "missing flag node"
+  discard (getOk (fromQIR (withFlag 6 "!5" ++ "!5 = !{i32 1}\n")))
   let withSpaces := (src.replace "llvqm" "a; b").replace ", i1 false" ",\ti1 false"
   expect ((← getOk (fromQIR withSpaces)).circuit == bell) "quoted semicolons and metadata whitespace"
   let high ← getOk (fromOpenQASM "qubit[9223372036854775809] q; x q[9223372036854775808];")
@@ -164,6 +190,25 @@ private def testReader : IO Unit := do
   rejects (fromQIR (externalIR.replace "%Qubit* null" "%Result* null") .legacy) "wrong pointer type"
 
 private def testExpansion : IO Unit := do
+  -- 4 instruction units + 3 outputs + 2 copies. The unique output stores
+  -- the first measurement and must also feed the branch before the copies.
+  let mixed ← getOk (Circuit.validate ⟨2, 2, [.measure 0 0, .branch 0 [] [.gate .x [] [1]],
+    .measure 1 1], [1,0,1]⟩)
+  let emitted ← getOk ((QIR.encode mixed).toOpenQASMWithLimit 9)
+  let recovered ← getOk ((← getOk (OpenQASM.parse emitted.render)).lowerWithLimit 9)
+  let sim := StateVector.machine (fun _ => 0.5)
+  expect ((← getOk (sim.run recovered)).2 == [true,false,true]) "direct and repeated results"
+  rejects ((QIR.encode mixed).toOpenQASMWithLimit 8) "unrepresentable readout budget"
+  let wide ← getOk (openQASMToQIR
+    "qubit[33334] q; output bit[33334] b; b=measure q; measure q[0];")
+  let projected ← getOk (fromOpenQASM (← getOk (qirToOpenQASM wide)))
+  let (_, publicBits) := OpenQASM.encodeWithReadout projected
+  expect (publicBits == List.range' 1 33334 && projected.circuit.code.length == 33335)
+    "preserve public measurements within the expansion limit"
+  let sparse ← getOk (openQASMToQIR
+    "qubit q; bit[18446744073709551614] tmp; output bit x; x=measure q; tmp[0]=measure q;")
+  let compact ← getOk (fromOpenQASM (← getOk (qirToOpenQASM sparse)))
+  expect (compact.circuit.results == 2 && compact.circuit.outputs == [1]) "sparse explicit readout"
   let openProgram ← getOk (OpenQASM.parse "qubit[4] q; h q; reset q;")
   rejects (openProgram.lowerWithLimit 7) "cumulative expansion limit"
   discard (getOk (openProgram.lowerWithLimit 8))
@@ -193,6 +238,176 @@ private def testErrors : IO Unit := do
       ⟨1, 0, [.op (.gate .ry [Float.nan] [0])], []⟩] do
     rejects c.validate (reprStr c)
 
+-- These qualified names were used before the namespace migration.
+example {ops n ts t} (h : LLQ.readTerm ops n ts = some t) :
+    LLQ.ParsesTerm ops n ts t := LLQ.readTerm_sound h
+
+example (p : LLQ.Program) (h : p.theory = none) :
+    ∀ c ∈ p.code, ∀ f ∈ c.needs, p.provides f := LLQ.infer_sound p h
+
+private def testLegacyIR : IO Unit := do
+  let p ← getOk (LLQ.read "llq 1\nqubit a\ngate h a")
+  expect (p.code.map LLQ.Call.gate == [.h] && LLQ.address p "a" == some 0) "legacy IR projections"
+  expect (decide (LLQ.Program.needs p = [LLQ.Feature.hadamard])) "legacy IR requirements"
+  expect (decide (LLQ.readTerm [] 1 ["?0"] = some (LLQ.Term.var 0))) "legacy IR terms"
+
+private def testIR : IO Unit := do
+  let exampleFile := fun name => IO.FS.readFile s!"examples/{name}.llq"
+  let source ← exampleFile "bell"
+  let explicit ← getOk (IR.read source)
+  let inferred ← getOk (IR.read (← exampleFile "inferred"))
+  expect (decide (explicit.code = inferred.code ∧ explicit.outputs = [0,1] ∧
+    inferred.outputs = [0,1] ∧ explicit.needs = [.hadamard] ∧
+    inferred.assumptions = [.hadamard] ∧ explicit.assumptions = [] ∧ explicit.explicitH))
+    "LLVQM IR Bell theory and ordered readout"
+  let swapped ← getOk (IR.read (source.replace "cx a b" "cx b a"))
+  expect (decide (swapped.code ≠ explicit.code)) "CX direction was lost"
+  let reverseOut ← getOk (IR.read (source.replace "measure a\nmeasure b" "measure b\nmeasure a"))
+  expect (reverseOut.outputs == [1,0]) "readout order"
+  let custom ← getOk (IR.read (← exampleFile "coefficients"))
+  expect (decide (custom.explicitH ∧ custom.hTerm = ["root","f"])) "bound coefficient"
+  let inverse ← getOk (IR.read ("llq 1\ntheory Inverse\nop s 0\naxiom 0 s star = s\n" ++
+    "axiom 0 s s * = 2\naxiom 0 s h * = 1\nqubit a\ngate h a"))
+  expect (decide inverse.inverseH) "derive h from s"
+  let rotations ← getOk (IR.read (← exampleFile "rotations"))
+  expect (decide (rotations.needs = [.phase, .cyclotomic] ∧
+    rotations.qubits = ["q"] ∧ rotations.params = ["theta"] ∧ rotations.outputs = [0] ∧
+    rotations.code = [⟨.rz, [[⟨1/3,"theta"⟩]], [0]⟩, ⟨.rz, [[⟨2/3,"theta"⟩]], [0]⟩,
+      ⟨.rz, [[⟨1/4,"pi"⟩]], [0]⟩])) "rational rotation circuit"
+  let ok := fun body => getOk (IR.read ("llq 1\n" ++ body))
+  let opArgs := IR.readTerm [("f",2)] 2 ["?0","?1","f"]
+  let expected : IR.Term 2 := .app (.named "f" 2) fun i => .var i
+  expect (decide (opArgs = some expected)) "postfix argument order"
+  let signed ← ok "theory T\nuse phase\nuse cyclotomic\nangle θ\nqubit a\ngate rz -θ/3+π/4+1 a"
+  expect (decide (signed.code = [⟨.rz, [[⟨-1/3,"θ"⟩,⟨1/4,"pi"⟩,⟨1,""⟩]], [0]⟩]))
+    "signed affine angle"
+  discard (ok "theory T\nuse hadamard\nqubit a\ngate h a")
+  discard (ok "theory T\nuse phase\nuse cyclotomic\nuse half\nqubit a\ngate ry pi a")
+  discard (ok "op f 0\naxiom 0 f neg f + = 0")
+  discard (ok "gate gphase 1/7")
+  discard (ok "op f 2\naxiom 2 ?0 ?1 f = ?0\nqubit a\ngate x a")
+  discard (ok "theory NoWitness\naxiom 0 0 = 1")
+  discard (ok "# comment\r\nqubit\ta\r\ngate x a#end")
+  for g in Gate.all do
+    let args := List.replicate g.parameters "pi/4" ++ ["a","b","c"].take g.arity
+    let text := "qubit a\nqubit b\nqubit c\ngate " ++ String.intercalate " " (g.name :: args)
+    let p ← ok text
+    expect (p.code.map IR.Call.gate == [g]) s!"LLVQM IR {g.name}"
+    rejects (IR.read ("llq 1\n" ++ text ++ " c")) s!"LLVQM IR extra argument to {g.name}"
+  for src in ["", "llq 2", "llq 1 extra", source ++ "\n?", source ++ "\nqubit x",
+      source.replace "h star = h" "h star = 1", source.replace "2 h * h *" "2 h *",
+      source.replace "qubit a" "op r 0\nbind h r\nqubit a"] do
+    rejects (IR.read src) src
+  for body in ["use hadamard", "theory T\nuse missing", "qubit a\ntheory T", "angle pi",
+      "op f 0\nangle f", "op f 0\nop f 1", "angle a\nqubit a", "qubit a\nqubit a",
+      "axiom 0 x = x", "axiom 1 ?1 = ?0", "axiom 0 1 = 2 1", "axiom 0 1 2",
+      "axiom 0 1 = 1 = 1", "op f 2\naxiom 0 1 f = 0", "bind h ?0", "bind h 1\nbind h 2", "bind h h",
+      "op f 1\nbind h f", "gate z b", "qubit a\ngate cx a a", "qubit a\ngate cx a",
+      "qubit a\ngate unknown a", "measure a", "qubit a\nmeasure a\nmeasure a",
+      "qubit a\nmeasure a\ngate x a", "qubit a\noutput a", "theory T\nqubit a\ngate h a",
+      "theory T\nuse phase\nuse cyclotomic\nqubit a\ngate ry pi a",
+      "theory T\nuse phase\nqubit a\ngate rz pi/4 a", "qubit a\ngate rz a"] do
+    rejects (IR.read ("llq 1\n" ++ body)) body
+  for angle in ["theta/0", "theta*phi", "theta*2", "theta/", "theta+", "?", "pi/-2",
+      "1.2", "1//2", "1e3", "t", "-","2*", "1/2/3"] do
+    rejects (IR.read s!"llq 1\nangle theta\nangle phi\nqubit a\ngate rz {angle} a") angle
+
+private def testIRPeriods : IO Unit := do
+  let π := 3.141592653589793
+  let rx ← getOk (fromIR "llq 1\nangle t\nqubit a\ngate rx t a\nmeasure a")
+  let backend := StateVector.machine (fun _ => 0.5)
+  for (k, bit) in [("18014398509481984", false), ("18014398509481985", true),
+      ("-18014398509481985", true), ("-18014398509481984", false)] do
+    let p ← getOk (rx.lower [("t", k ++ "*pi")])
+    expect ((← getOk (backend.run p)).2 == [bit]) "large symbolic RX"
+    roundTrip p
+  let mixed ← getOk (rx.lower [("t", "18014398509481984*pi+pi/4+-1/2")])
+  expect (mixed.circuit.code.head? == some (.op (.gate .rx [π/4 - 0.5] [0]))) "radian offset"
+  let huge := String.ofList ('4' :: List.replicate 410 '0')
+  let tiny ← getOk (rx.lower [("t", "-" ++ huge ++ "*pi+-pi/7")])
+  expect (tiny.circuit.code.head? == some (.op (.gate .rx [-π/7] [0]))) "large negative period"
+  -- A 2π shift changes the sign of half-angle rotations, even in a controlled block.
+  for (g, expected) in ([(.rx,[2*π]), (.ry,[2*π]), (.rz,[2*π]),
+      (.crx,[2*π]), (.cry,[2*π]), (.crz,[2*π]), (.gphase,[0]), (.p,[0]), (.cp,[0]),
+      (.u,[2*π,0,0]), (.cu,[2*π,0,0,0]), (.u3,[0,2*π,2*π])] : List (Gate × List Float)) do
+    let args := List.replicate g.parameters "18014398509481986*pi"
+    let words := ["gate", g.name] ++ args ++ ["a","b"].take g.arity
+    let m ← getOk (fromIR ("llq 1\nqubit a\nqubit b\n" ++ String.intercalate " " words))
+    let p ← getOk m.lower
+    expect (p.circuit.code == [.op (.gate g expected (List.range g.arity))]) s!"period of {g.name}"
+    expect ((toIR m).contains "18014398509481986*pi") "preserve exact source coefficient"
+
+private def testPortableU3 : IO Unit := do
+  -- Qiskit gives u3 and U the same meaning, so the portable output must
+  -- make the phase explicit. Check both columns with complex amplitudes.
+  let backend := StateVector.machine (fun _ => 0.5)
+  for prep in ["", "x q;"] do
+    let p ← getOk (fromOpenQASM s!"qubit q; {prep} u3(pi/3,-pi/5,pi/7) q;")
+    let (out, _) := OpenQASM.encodeWithReadout p
+    expect (!out.render.contains "u3(" && out.render.contains "gphase(") "portable u3 spelling"
+    let original ← getOk (backend.run p)
+    let exported ← getOk (backend.run (← getOk (fromOpenQASM out.render)))
+    for a in original.1.amplitudes, b in exported.1.amplitudes do
+      expect ((a.re - b.re).abs < 1e-12 && (a.im - b.im).abs < 1e-12) "u3 matrix entry"
+
+private def testIRAdapters : IO Unit := do
+  let source ← IO.FS.readFile "examples/bell.llq"
+  for name in ["inferred", "coefficients", "bell", "rotations"] do
+    let src ← IO.FS.readFile s!"examples/{name}.llq"
+    let m ← getOk (fromIR src)
+    let printed := toIR m
+    expect (decide ((← getOk (fromIR printed)).program = m.program)) s!"IR round trip {name}"
+    expect (toIR (← getOk (fromIR printed)) == printed) s!"IR stable spelling {name}"
+  let m ← getOk (fromIR source)
+  expect ((← getOk m.lower).circuit == bell) "IR Bell lowering"
+  expect ((← getOk (fromQIR (← getOk (irToQIR source)))).circuit == bell) "IR to QIR"
+  expect ((← getOk (fromOpenQASM (← getOk (irToOpenQASM source)))).circuit == bell) "IR to QASM"
+  let impQIR ← getOk (qirToIR (← IO.FS.readFile "examples/bell.ll"))
+  let impQASM ← getOk (openQASMToIR (← IO.FS.readFile "examples/bell.qasm"))
+  expect (impQIR == impQASM && (← getOk (← getOk (fromIR impQIR)).lower).circuit == bell)
+    "same imported Bell IR"
+  let backwards ← getOk (fromIR "llq 1\nqubit a\nqubit b\ngate x b\nmeasure b\nmeasure a")
+  let backend := StateVector.machine (fun _ => 0.25)
+  expect ((← getOk (backend.run (← getOk backwards.lower))).2 == [true, false]) "IR result order"
+  let custom ← getOk (fromIR (← IO.FS.readFile "examples/coefficients.llq"))
+  rejects custom.lower "custom H binding"
+  rejects (irToQIR "llq 1\naxiom 0 0 = 1") "inconsistent coefficient theory"
+  rejects (IR.Program.validate {qubits := ["q"], outputs := [2]}) "invalid generated IR"
+  let rot ← getOk (fromIR (← IO.FS.readFile "examples/rotations.llq"))
+  expect ((toIR rot).contains "gate rz 2*theta/3 q") "symbolic angle spelling"
+  let compiled ← getOk (rot.lower [("theta", "pi/2")])
+  let π := 3.141592653589793
+  expect (compiled.circuit.code == [.op (.gate .rz [π/6] [0]), .op (.gate .rz [π/3] [0]),
+    .op (.gate .rz [π/4] [0]), .measure 0 0]) "IR substitution"
+  for bindings in [[], [("theta","theta")], [("theta","pi/0")], [("x","1")],
+      [("theta","1"), ("theta","2")]] do
+    rejects (rot.lower bindings) "invalid angle environment"
+  let exact ← getOk (fromIR
+    "llq 1\ntheory T\nuse phase\nuse cyclotomic\nangle θ\nqubit a\ngate rz -θ/3+π/4+-3/2 a")
+  expect ((toIR exact).contains "-θ/3+pi/4+-3/2") "signed IR expression"
+  let cancel ← getOk (exact.lower [("θ", "3*pi/4")])
+  expect (cancel.circuit.code == [.op (.gate .rz [-1.5] [0])]) "collect exact terms before rounding"
+  for f in [0.0, 0.1, -0.75, π, Float.ofBits 1, Float.ofBits 0x0010000000000000,
+      Float.ofBits 0x7FEFFFFFFFFFFFFF] do
+    let p ← getOk (Circuit.validate ⟨1, 0, [.op (.gate .rx [f] [0])], []⟩)
+    let ir ← getOk p.toIR
+    expect ((← getOk ir.lower).circuit == p.circuit) s!"dyadic round trip {f.toBits}"
+  for g in Gate.all do
+    let args := List.replicate g.parameters "pi/4" ++ ["a","b","c"].take g.arity
+    let text := "llq 1\nqubit a\nqubit b\nqubit c\ngate " ++ String.intercalate " " (g.name :: args)
+    let p ← getOk (fromIR text)
+    let q ← getOk p.lower
+    roundTrip q
+    expect ((← getOk (← getOk q.toIR).lower).circuit == q.circuit) s!"round trip IR {g.name}"
+  for src in ["qubit q; reset q;", "qubit q; barrier q;", "qubit q; bit b=measure q; x q;",
+      "qubit q; bit b=measure q; if (b) x q;", "qubit q; measure q;",
+      "qubit q; bit[2] b; b[0]=measure q; b[1]=measure q;",
+      "qubit[9223372036854775809] q; x q[9223372036854775808];"] do
+    rejects (openQASMToIR src) s!"unrepresentable IR {src}"
+  for outputs in [[0], [1,0], [0,0]] do
+    let p ← getOk ({bell with outputs} : Circuit).validate
+    rejects p.toIR "incompatible public result order"
+
 def main : IO Unit := do
   testPrograms
   testMachine
@@ -200,4 +415,9 @@ def main : IO Unit := do
   testReader
   testExpansion
   testErrors
+  testLegacyIR
+  testIR
+  testIRPeriods
+  testPortableU3
+  testIRAdapters
   IO.println "All LLVQM tests passed."

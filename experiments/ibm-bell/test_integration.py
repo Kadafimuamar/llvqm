@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
 from qiskit import qasm3
 from qiskit.quantum_info import Operator
 from qiskit.transpiler import generate_preset_pass_manager
@@ -27,10 +28,81 @@ def convert(source, mode="to-qasm"):
     return subprocess.check_output([CLI, mode, "-"], input=ir).decode()
 
 
+def export_ir(body):
+    source = "llq 1\nqubit q\n" + body + "\n"
+    data = subprocess.check_output([CLI, "to-qiskit", "--from", "ir", "-"], input=source.encode())
+    return qasm3.loads(json.loads(data)["qasm"])
+
+
+def check_matrix(circuit, expected):
+    np.testing.assert_allclose(Operator(circuit).data, expected, rtol=0, atol=1e-12, equal_nan=False)
+
+
+def u3_matrix(theta, phi, lam):
+    c, s = np.cos(theta / 2), np.sin(theta / 2)
+    return np.exp(-0.5j * (theta + phi + lam)) * np.array([
+        [c, -np.exp(1j * lam) * s],
+        [np.exp(1j * phi) * s, np.exp(1j * (phi + lam)) * c],
+    ])
+
+
 class Integration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.sources = run.verified_sources()
+
+    def test_llvqm_ir_bell(self):
+        bell = run.ROOT / "examples/bell.llq"
+        ir = subprocess.check_output([CLI, "to-ir", bell])
+        self.assertIn(b"axiom 0 h star = h", ir)
+        qir = subprocess.check_output([CLI, "to-qir", "--from", "ir", "-"], input=ir)
+        if shutil.which("llvm-as") and shutil.which("llvm-dis"):
+            qir = subprocess.check_output(["llvm-dis"], input=subprocess.check_output(["llvm-as"], input=qir))
+        imported = subprocess.check_output([CLI, "to-ir", "--from", "qir", "-"], input=qir)
+        self.assertEqual(imported, subprocess.check_output([CLI, "to-ir", run.ROOT / "examples/bell.qasm"]))
+        qasm = subprocess.check_output([CLI, "to-qasm", "--from", "ir", "-"], input=imported)
+        exported = json.loads(subprocess.check_output([CLI, "to-qiskit", bell]))
+        self.assertEqual(exported["qasm"], qasm.decode())
+        self.assertEqual(exported["outputs"], [0, 1])
+        circuit = qasm3.loads(exported["qasm"])
+        expected = qasm3.loads(self.sources["zz"].decode())
+        check_matrix(circuit.remove_final_measurements(inplace=False),
+                     Operator(expected.remove_final_measurements(inplace=False)).data)
+        counts = AerSimulator().run(circuit, shots=128, seed_simulator=42).result().get_counts()
+        self.assertEqual(set(counts), {"00", "11"})
+
+    def test_ir_parameters(self):
+        src = run.ROOT / "examples/rotations.llq"
+        result = subprocess.run([CLI, "to-qasm", src], capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"unbound angle", result.stderr)
+        qasm = subprocess.check_output([CLI, "to-qasm", "--bind", "theta=pi/2", src])
+        circuit = qasm3.loads(qasm.decode()).remove_final_measurements(inplace=False)
+        expected = qasm3.loads(HEADER + "qubit q; rz(3*pi/4) q;")
+        check_matrix(circuit, Operator(expected).data)
+
+    def test_exact_periods(self):
+        base = 2**54
+        check_matrix(export_ir(f"gate rx {base}*pi q"), np.eye(2))
+        check_matrix(export_ir(f"gate rx {base + 1}*pi q"), [[0, -1j], [-1j, 0]])
+        check_matrix(export_ir(f"gate rz {base + 2}*pi q"), -np.eye(2))
+        check_matrix(export_ir(f"qubit t\ngate crz -{base + 2}*pi q t"), np.diag([1, -1, 1, -1]))
+        check_matrix(export_ir(f"gate U {base + 2}*pi 0 0 q"), -np.eye(2))
+        check_matrix(export_ir(f"gate u3 0 {base + 2}*pi 0 q"), -np.eye(2))
+        check_matrix(export_ir(f"gate u3 {base + 2}*pi 0 0 q"), np.eye(2))
+
+    def test_u3_global_phase(self):
+        check_matrix(export_ir("gate u3 pi 0 0 q"), [[0, 1j], [-1j, 0]])
+        expected = u3_matrix(np.pi / 3, -np.pi / 5, np.pi / 7)
+        check_matrix(export_ir("gate u3 pi/3 -pi/5 pi/7 q"), expected)
+        # The QIR path must preserve each branch's own phase.
+        source = HEADER + ("qubit q; bit b=measure q; if (b) u3(pi/3,-pi/5,pi/7) q; "
+                           "else u3(0,pi,0) q;")
+        circuit = qasm3.loads(json.loads(convert(source, "to-qiskit"))["qasm"])
+        self.assertEqual(circuit.global_phase, 0)
+        yes, no = circuit.data[-1].operation.blocks
+        check_matrix(yes, expected)
+        check_matrix(no, u3_matrix(0, np.pi, 0))
 
     def test_constant_expressions(self):
         for expr in ["(1/2)*2*pi", "(3/2)*pi", "5.0/2", "1/2e0*pi", "-5/2", "5/(-2)",
@@ -40,7 +112,7 @@ class Integration(unittest.TestCase):
                 before = qasm3.loads(source)
                 after = qasm3.loads(convert(source))
                 self.assertEqual(before.data[0].operation.params, after.data[0].operation.params)
-                self.assertTrue(Operator(before).equiv(Operator(after), rtol=0, atol=1e-12))
+                check_matrix(after, Operator(before).data)
 
     def test_feedback(self):
         source = (run.ROOT / "examples/feedback.qasm").read_text()
@@ -84,7 +156,11 @@ class Integration(unittest.TestCase):
                 backend=backend, initial_layout=list(pair), optimization_level=1,
                 seed_transpiler=run.TRANSPILE_SEED,
             )
-            run.validate_isa(pm.run(xx), backend.target, pair, reference)
+            compiled = pm.run(xx)
+            run.validate_isa(compiled, backend.target, pair, reference)
+            compiled.global_phase += np.pi
+            with self.assertRaisesRegex(ValueError, "operator differs"):
+                run.validate_isa(compiled, backend.target, pair, reference)
             with self.assertRaisesRegex(ValueError, "operator differs"):
                 run.validate_isa(pm.run(zz), backend.target, pair, reference)
 

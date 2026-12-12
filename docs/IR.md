@@ -1,0 +1,344 @@
+# LLVQM IR 1
+
+LLVQM IR is the core intermediate representation of LLVQM. Its `.llq`
+encoding describes an exact circuit and the algebra needed to interpret
+its coefficients. It can leave the coefficient ring open. For example,
+[bell.llq](../examples/bell.llq) has a complex model and a model over the
+field with seven elements. The same file gives different kinds of measurement
+results in those two models.
+
+## Try it
+
+After [setting up Lean and Mathlib](../README.md#build-and-run), run the
+following from the repository root.
+
+```sh
+lake build
+lake test
+lake exe llvqm inspect-ir examples/bell.llq
+lake exe llvqm inspect-ir examples/inferred.llq
+lake exe llvqm inspect-ir examples/coefficients.llq
+lake exe llvqm inspect-ir examples/rotations.llq
+lake exe llvqm to-ir examples/rotations.llq
+lake exe llvqm to-qasm --bind theta=pi/2 examples/rotations.llq
+lake exe llvqm to-qir examples/bell.llq
+lake env lean -DwarningAsError=true LLVQM/IR/Examples/Bell.lean
+lake env lean -DwarningAsError=true LLVQM/IR/Examples/Rotations.lean
+```
+
+The [Lake configuration](../lakefile.toml) lists `bell.llq` and
+`rotations.llq` as inputs to the proofs that embed them with `include_str`.
+Editing either file alone triggers a recheck on `lake build` or `lake test`.
+For example, swapping the arguments of CX gives a legal gate with a different
+control. The proof identifying the Bell program then fails. The last two
+commands above let you run each proof directly with warnings as errors.
+
+The CLI accepts `-` for standard input and `-o PATH` for output. Its report
+uses zero-based wire addresses. A successful report says which assumptions
+suffice for the gates. The report also indicates when the built-in complex
+model is available. Other theories require a separate existence proof.
+An unmet requirement gives a nonzero exit and identifies the one-based gate
+position, gate name and missing feature.
+
+## File format
+
+Use one statement per line. Whitespace separates fields. A `#` starts a
+comment through the end of its line. Blank lines and comments may occur
+anywhere. The first nonempty line must be `llq 1`. The following grammar
+uses brackets for optional fields, braces for repetition and quoted literals
+for exact spellings.
+
+```text
+file        = "llq" "1" [theory] {declaration} {gate} {measurement}
+theory      = "theory" name
+declaration = "use" feature
+            | "op" name nat
+            | "axiom" nat term "=" term
+            | "bind" "h" term
+            | "angle" name
+            | "qubit" name
+feature     = "hadamard" | "phase" | "cyclotomic" | "half"
+gate        = "gate" gateName {angleExpr} {wireName}
+measurement = "measure" wireName
+angleExpr   = piece {"+" piece}
+piece       = (integer | ["-"] generator | integer "*" generator) ["/" positiveNat]
+generator   = "pi" | "π" | parameterName
+```
+
+Names are case-sensitive. They start with an ASCII letter, underscore or
+non-ASCII character. Subsequent characters can also be ASCII digits. The
+operation, angle and wire declarations share a namespace. The names `h`,
+`star`, `neg`, `pi` and `π` are reserved. Declare user-defined operations
+before using them. All declarations precede all gates and measurements.
+
+Qubits are allocated in declaration order and initialized to zero.
+Gate operands start with the required angles and end with distinct wire
+names, controls first. Each measurement appends one bit to the result,
+in source order. Each wire can be measured once. Unobserved wires are
+summed out. No measurement gives the single empty readout. LLVQM IR 1 covers
+unitary circuits followed by terminal readout. It omits reset, mid-circuit
+control, barriers and timing. See [machine adapters](#machine-adapters) for
+the supported QIR and OpenQASM conversions.
+
+## Coefficients and obligations
+
+The ambient structure is a commutative ring with involution. A declaration
+`op f k` adds an operation of arity `k`. Arity zero introduces a constant.
+In `axiom n left = right`, both terms are in postfix notation and the
+variables range from `?0` through `?(n−1)`, written as concrete indices.
+Each side must consume its operands and leave exactly one term.
+
+| Term tokens | Meaning |
+| --- | --- |
+| `0`, `1`, `2`, `h` | Ring constants, with `2` expanded to `1 + 1`, and the default H coefficient |
+| `x neg`, `x star` | Additive inverse and involution |
+| `x y +`, `x y *` | Addition and multiplication |
+| `x y f` for `op f 2` | Apply the declared binary operation in source order |
+
+For example, `op root 0`, `op f 1` and `axiom 1 ?0 f f = ?0`
+declare a constant and an involutive unary operation. A single
+`bind h root f` selects the closed term `f(root)` for the H coefficient.
+The binding selects a term for gate construction. It does not rewrite
+occurrences of the symbol `h` in equations. Write equations about the
+selected term, as in [coefficients.llq](../examples/coefficients.llq).
+
+With no `theory` line, the reader assumes the requirements inferred from
+the gates. An explicit `theory Name` instead uses the listed `use`
+features and checked equations. The name labels this local presentation.
+Imports are available only in an explicit theory.
+
+| Feature | Obligation |
+| --- | --- |
+| `hadamard` | The selected coefficient satisfies h⁎ = h and 2h² = 1 |
+| `phase` | A coherent half-angle character on the rational vector space of angles |
+| `cyclotomic` | The character satisfies Φₙ(u(4π/n)) = 0 for every positive n |
+| `half` | A self-adjoint coefficient b with 2b = 1 |
+
+The executable checker also recognizes two finite proofs of the H
+requirement. For a selected postfix term `t`, supply
+`axiom 0 t star = t` and `axiom 0 2 t * t * = 1`, substituting the actual
+tokens for every `t`. Alternatively declare `op s 0` with the three equations
+`s star = s`, `s s * = 2` and `s t * = 1`, each prefixed by `axiom 0`.
+[The Bell example](../examples/bell.llq) uses the first form. It requires
+no roots of unity. File equations are data. They introduce no global Lean
+axioms.
+
+## Gates and angles
+
+The gate spellings, wire counts and parameter counts follow
+[LLVQM.Gate](../LLVQM/IR/Gate.lean). Every nonempty angle list requires
+`phase`. Any occurrence of `pi` or `π` in that list also requires
+`cyclotomic`. The table gives the **additional** requirements.
+
+| Gates | Angles | Wires | Additional requirements |
+| --- | ---: | ---: | --- |
+| `id x z` | 0 | 1 | none |
+| `y s sdg t tdg` | 0 | 1 | cyclotomic |
+| `h` | 0 | 1 | hadamard |
+| `sx` | 0 | 1 | hadamard, cyclotomic |
+| `rx` | 1 | 1 | hadamard |
+| `ry` | 1 | 1 | half, cyclotomic |
+| `rz p` | 1 | 1 | none |
+| `U u3` | 3 | 1 | half, cyclotomic |
+| `gphase` | 1 | 0 | none |
+| `cx cz swap` | 0 | 2 | none |
+| `cy` | 0 | 2 | cyclotomic |
+| `ch` | 0 | 2 | hadamard |
+| `crx` | 1 | 2 | hadamard |
+| `cry` | 1 | 2 | half, cyclotomic |
+| `crz cp` | 1 | 2 | none |
+| `cu` | 4 | 2 | half, cyclotomic |
+| `ccx cswap` | 0 | 3 | none |
+
+An angle is a single field, such as `theta/3+pi/4`, `2*theta/3`,
+`theta+-phi` or `-3/2`. A constant denotes radians. A denominator must
+be a positive integer. There is no decimal or floating-point syntax,
+parameter multiplication or function application. Normalization collects
+rational coefficients without reducing the angle modulo 2π.
+
+## Checked modules
+
+[LLVQM.IR](../LLVQM/IR.lean) is the executable core. `IR.Program` contains
+the presentation, calls and output indices. `IR.Module` additionally carries
+a proof that reading the emitted text recovers exactly that program. Use
+`fromIR` to read a file or `IR.Program.validate` to check a generated program.
+The printer groups declarations, removes comments, reduces fractions and
+spells π as `pi`. It preserves the coefficient theory, the ordering of angle
+terms, the wire numbering and the readout order.
+
+```lean
+import LLVQM.IR
+open LLVQM
+
+def pair : IR.Program where
+  qubits := ["a", "b"]
+  code := [⟨.h, [], [0]⟩, ⟨.cx, [], [0, 1]⟩]
+  outputs := [0, 1]
+
+#eval toIR <$> pair.validate
+example (m : IR.Module) : fromIR (toIR m) = .ok m := m.parse_render
+```
+
+The header remains `llq 1`. The old command `inspect-llq` and entry points
+`LLVQM.LLQ` and `LLVQM.LLQ.Checker` remain available for compatibility.
+They re-export the legacy declarations, including qualified names such as
+`LLVQM.LLQ.Call.gate`, `LLVQM.LLQ.Term.var` and `LLVQM.LLQ.readTerm_sound`.
+For imports of individual implementation files, change the module prefix
+from `LLVQM.LLQ.` to `LLVQM.IR.`.
+Use the `LLVQM.IR` namespace for new Lean code and
+`LLVQM.IR.Verified` for the mathematical library.
+
+## Machine adapters
+
+Import `LLVQM` for the [machine lowering](../LLVQM/Lowering.lean) and
+[external adapters](../LLVQM.lean). The CLI recognizes `.llq` inputs and
+accepts `--from ir`, `--from qasm` and `--from qir` for explicit selection.
+
+* `to-ir` on IR checks and prints its canonical form. It works even when
+  no complex realization is known. Use this path to keep a symbolic circuit.
+* `to-qir`, `to-qasm` and `to-qiskit` compile IR with the standard complex
+  model. The built-in proof covers the default H binding and presentations
+  with no equations or only the two H equations in [bell.llq](../examples/bell.llq).
+  Other equations and custom H bindings are rejected by this backend.
+  They remain available for interpretation with a Lean `Assignment`.
+* Repeat `--bind NAME=ANGLE` for each parameter used in the circuit.
+  Each value must be a closed IR expression, for example `-pi/3+1/2`.
+  Missing, duplicate and undeclared bindings are errors. The compiler
+  collects rational radians and π coefficients separately. It reduces the
+  π coefficient exactly using the period of each gate argument, then
+  substitutes the binary64 approximation of π and rounds the sum to
+  binary64. Non-finite results fail machine validation. Each measured
+  wire gets a fresh result slot in the specified order.
+* `to-ir` on QIR or OpenQASM imports gates and terminal measurements.
+  Each wire must be measured at most once and every measurement must
+  be recorded exactly once, in order, in a distinct slot. The importer
+  rejects reset, barriers, feedback, mid-circuit measurements and
+  incompatible projections. `Program.toIR` bounds the sum of qubit and
+  instruction counts to 100,000 by default because IR names each wire.
+* Imported angles are the exact dyadic rationals of the front end's stored
+  values. For example, an already evaluated `pi/2` becomes
+  `884279719003555/562949953421312` radians. Signed zeros both become zero.
+  Imported programs infer their coefficient requirements and use generated
+  wire names. Keep the original IR to preserve symbolic π and user equations.
+
+### Periods and global phase
+
+Only numerical lowering reduces the symbolic π term. The IR printer and
+formal semantics keep the original angle. The periods below preserve all
+matrix entries, including the sign of a controlled rotation.
+[The proof of `gate_reducePi`](../LLVQM/IR/Period.lean) applies to every
+gate and arbitrary real radian offsets before rounding.
+
+| Gate | Argument periods in source order |
+| --- | --- |
+| `rx ry rz crx cry crz` | 4π |
+| `p cp gphase` | 2π |
+| `U` | 4π, 2π, 2π |
+| `cu` | 4π, 2π, 2π, 2π |
+| `u3` | 2π, 4π, 4π |
+
+For example, `rx 18014398509481985*pi` reduces to a rotation by π.
+A shift of 2π in the first argument of `u3` changes the signs of both
+its U matrix and its global phase, so the signs cancel. The Qiskit
+exporter spells this gate as explicit phase operations and `U`.
+
+## Meaning and verification in Lean
+
+```lean
+import LLVQM.IR.Verified
+
+open LLVQM.IR
+#check LLVQM.IR.Module.parse_sound
+#check LLVQM.IR.Module.unitary
+#check LLVQM.IR.Module.evaluate_matrix
+#check LLVQM.IR.Module.readout_sum
+#check LLVQM.IR.Module.evaluate_readout
+#check LLVQM.IR.Module.realizable_of_lower
+#check LLVQM.IR.Module.lower_toQIR
+#check Call.ofMachine_matrix
+#check gate_reducePi
+#check Bell.lower
+#check frontend_sound
+#check angle_eval_sound
+#check address_sound
+#check readTerm_sound
+#check Assignment.coefficient_preserves
+#check Closed.gate_entry
+#check Closed.circuit_eq_of_functor_eq
+#check Closed.read_unitary
+#check Conjugation.differentFunctors
+#check Exact.gate_eval_symbolic
+#check Bell.bell_checked
+#check Bell.agrees
+#check Bell.no_probability
+#check Examples.reversed_certified
+```
+
+* [Backend](../LLVQM/IR/Backend.lean) gives each checked module a unitary
+  matrix and normalized readout weights over its own closed-term ring.
+  Both evaluate in any assignment. Importing a machine gate preserves
+  its full complex matrix. Successful numerical lowering implies existence
+  of a nontrivial model. The QIR round trip preserves the lowered machine
+  program. The proofs do not bound the error of binary64 simulation.
+* [Syntax](../LLVQM/IR/Syntax.lean) and [Checker](../LLVQM/IR/Checker.lean)
+  are executable with Lean's standard library. For every successful
+  `read s = .ok p`, `frontend_sound` gives a derivation consuming the
+  source and checking the declarations, operands, output order and
+  coefficient requirements. The angle grammar specifies signs, rational
+  multiples and sums. `angle_eval_sound` relates the parsed angle to its
+  real value under any substitution. `address_sound` identifies the name
+  at the resolved index in the declaration list. The [postfix rules](../LLVQM/IR/Postfix.lean)
+  specify stack effects and argument order independently of the reader.
+  Inference need not find minimal assumptions or prove arbitrary equations.
+* [Certification](../LLVQM/IR/Certification.lean) exposes `pending` for
+  clients with their own proofs. Combine its result with a proof of
+  `Discharged p` via `certify`. [Presentations](../LLVQM/IR/Examples/Presentations.lean)
+  uses symmetry to certify reversed equations. It also exhibits a checked
+  theory containing 0 = 1 and proves it has no nontrivial model.
+* [Theory](../LLVQM/IR/Theory.lean) and [Category](../LLVQM/IR/Category.lean)
+  quotient terms by equational derivability. A map from n to m consists
+  of m terms in n variables. Substitution gives composition. Evaluation in
+  a model preserves finite products. The terminal context has size zero,
+  and a binary product has size n + m. [Algebra](../LLVQM/IR/Algebra.lean)
+  proves that composing the H arrow with itself gives the identity.
+* [Closed](../LLVQM/IR/Closed.lean) constructs the ring of closed terms
+  `Closed p`. Each term gives an arrow 0 → 1. The coefficient theory includes
+  the equations valid in every assignment for the program. Its internal
+  signature includes `Term.half` and `Term.spin a` for the half-angle phase
+  at each rational affine angle. These are internal symbols, with no extra
+  postfix tokens in LLVQM IR 1. [Lawvere](../LLVQM/IR/Lawvere.lean) proves the
+  required identities in this ring, including all cyclotomic identities
+  when provided. Evaluating the arrow for any gate entry gives the
+  corresponding matrix entry in the chosen model. Equal evaluation functors
+  therefore give equal gate and circuit matrices. [Conjugation](../LLVQM/IR/Examples/Conjugation.lean)
+  shows that the standard and conjugate phases on ℂ give different S gates
+  and different evaluation functors.
+* [Coefficients](../LLVQM/IR/Coefficients.lean) constructs the directed
+  union A = colimₙ ℤ[1/2, ζₙ] inside ℂ, with complex conjugation and
+  transition maps for divisibility. It proves the universal property for
+  compatible ℤ-algebra maps. The positive H coefficient comes from stage 8.
+* [Phase](../LLVQM/IR/Phase.lean) and [Symbolic](../LLVQM/IR/Symbolic.lean)
+  use the group ring over A on finitely supported rational exponents.
+  The coefficient records the π contribution. Other exponents represent
+  the unit radian and named parameters. Specialization sends u(α) to
+  exp(iα/2), commutes with involution and preserves circuit matrices and
+  readout weights. [Rotations](../LLVQM/IR/Examples/Rotations.lean)
+  checks the actual example, composes the two fractional rotations and
+  identifies the half-angle phase of π/4 with ζ₁₆.
+* [Gates](../LLVQM/IR/Gates.lean) proves conditional unitarity.
+  [Agreement](../LLVQM/IR/Agreement.lean) proves full matrix equality
+  with `Quantum.gate` for all 29 gates and arbitrary real substitutions,
+  including global phases. In particular Rz(2π) = −I and Rz(4π) = I.
+* [Semantics](../LLVQM/IR/Semantics.lean) separates `Assignment`,
+  `Program.Realizable` and `Probability`. Weights are sums of hermitian
+  squares. A probability interpretation preserves addition and sends
+  one to one in the nonnegative reals. Multiplicativity is a separate
+  `Independent` hypothesis for products. [Bell](../LLVQM/IR/Examples/Bell.lean)
+  proves equal weights at 00 and 11 and zero elsewhere. Each nonzero
+  outcome has probability 1/2 whenever an interpretation exists.
+  Over 𝔽₇ with h = 2 the two weights are 4 and 4, totaling 1 modulo 7.
+  Additivity and normalization preclude a real probability interpretation there.
+
+The [entry module](../LLVQM/IR/Verified.lean) checks the transitive axioms of
+the main results during the build. Only `propext`, `Classical.choice`
+and `Quot.sound` are allowed.

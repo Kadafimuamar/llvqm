@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+import numpy as np
 from qiskit import QuantumCircuit, qasm3
 from qiskit.quantum_info import Operator, Statevector
 from qiskit.transpiler import generate_preset_pass_manager
@@ -53,7 +54,7 @@ def score(target, edge):
 
 def validate_isa(circuit, target, pair, reference):
     """Compare the full logical operator, readout and ideal distribution after layout."""
-    reduced = QuantumCircuit(2)
+    reduced = QuantumCircuit(2, global_phase=circuit.global_phase)
     measured = []
     for step in circuit.data:
         op = step.operation
@@ -72,8 +73,8 @@ def validate_isa(circuit, target, pair, reference):
     if circuit.num_clbits != 2 or sorted(measured) != [(0, 0), (1, 1)]:
         raise ValueError(f"Unexpected readout map {measured}")
     # H ⊗ H fixes the Bell state, so probabilities alone cannot detect a lost
-    # basis change. Compare all four input columns up to one global phase.
-    if not Operator(reduced).equiv(reference, rtol=0, atol=1e-12):
+    # basis change. Include the phase recorded by the transpiler.
+    if not np.allclose(Operator(reduced).data, reference.data, rtol=0, atol=1e-12):
         raise ValueError("Compiled operator differs from the certified circuit")
     ideal = Statevector.from_instruction(reduced).probabilities_dict()
     deviation = max(abs(float(ideal.get(key, 0)) - p) for key, p in EXPECTED.items())

@@ -25,9 +25,10 @@ trip through QIR, then uses [Qiskit's OpenQASM importer](https://quantum.cloud.i
 on the same bytes. It checks support for each physical instruction and wire,
 the measurement map, and the ideal output probabilities of the compiled
 two-wire circuit to absolute tolerance 10⁻¹² before sampling. It also checks
-the full two-qubit operator against the corresponding imported circuit up
-to global phase, with absolute tolerance 10⁻¹². This detects a missing pair
-of Hadamards even though the ideal Bell probabilities agree in both bases.
+each entry of the two-qubit operator, including the global phase recorded
+by the transpiler, against the corresponding imported circuit with absolute
+tolerance 10⁻¹². This detects a missing pair of Hadamards even though the
+ideal Bell probabilities agree in both bases.
 
 ## Reproduce locally
 
@@ -49,8 +50,13 @@ python3.12 -m venv /tmp/llvqm-bell
 /tmp/llvqm-bell/bin/python experiments/ibm-bell/run.py > /tmp/llvqm-bell/run.json
 ```
 
-The integration tests include negative controls for a missing basis change
-and an incomplete proof in a temporary copy. With both `llvm-as` and
+The integration tests compile [LLVQM IR](../../docs/IR.md) from
+[bell.llq](../../examples/bell.llq), compare the QIR and OpenQASM imports
+and check the two possible results in the local simulator. They also check
+parameter binding in [rotations.llq](../../examples/rotations.llq).
+The tests compare full matrices for large symbolic angles and `u3`
+inside and outside feedback branches. Negative controls include a missing
+basis change, an added global phase and an incomplete proof in a temporary copy. With both `llvm-as` and
 `llvm-dis` on PATH, the conversion tests also pass through bitcode.
 
 No IBM account, token or remote job is used. The [IBM fake backend](https://quantum.cloud.ibm.com/docs/en/guides/local-testing-mode)

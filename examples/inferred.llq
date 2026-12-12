@@ -1,0 +1,7 @@
+llq 1
+qubit a
+qubit b
+gate h a
+gate cx a b
+measure a
+measure b
