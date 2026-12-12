@@ -57,22 +57,40 @@ private def group : Parser (Nat × Attributes) := do
   let attrs ← tok "{" *> attributes <* tok "}" <* eof
   return (id, attrs)
 
-/-- Parse the measurement ABI independently of similarly named declarations. -/
-private def measurement : Parser (Option Nat × Attributes) := do
+/-- Keep the ABI and both forms of function attributes until all attribute
+    groups have been read. Parameter order is significant. -/
+structure QISDecl where
+  args : List String
+  groupId : Option Nat
+  inlineAttrs : Attributes
+
+private def parameter : Parser (String × Bool) := do
+  let ty ← ident
+  let mods ← many ((pstring "writeonly" <|> pstring "readonly" <|> pstring "nonnull" <|>
+    pstring "nocapture" <|> pstring "noundef" <|> pstring "noalias") <* ws)
+  discard (optional (skipChar '%' *> ident))
+  if mods.contains "readonly" && mods.contains "writeonly" then
+    fail "conflicting parameter attributes"
+  return (ty, mods.contains "writeonly")
+
+private def declaration : Parser (String × QISDecl) := do
   tok "declare"
-  tok "void"
-  tok "@__quantum__qis__mz__body"
+  let result ← ident
+  skipString "@__quantum__qis__"
+  let symbol ← ident
+  unless result == (if symbol == "read_result__body" then "i1" else "void") do
+    fail s!"invalid QIS return type for '{symbol}'"
   tok "("
-  tok "ptr"
-  discard (many (tok "nonnull" <|> tok "noundef"))
-  tok ","
-  tok "ptr"
-  let modifiers ← many ((pstring "writeonly" <|> pstring "nonnull" <|> pstring "noundef") <* ws)
-  unless modifiers.contains "writeonly" do fail "mz result must be writeonly"
+  let args ← if (← peek?) == some ')' then pure [] else do
+    let first ← parameter
+    pure (first :: (← many (tok "," *> parameter)).toList)
   tok ")"
-  let id ← optional (tok "#" *> nat)
+  if symbol == "mz__body" && args[1]?.map Prod.snd != some true then
+    fail "mz result must be writeonly"
+  discard (optional (tok "local_unnamed_addr"))
+  let groupId ← optional (tok "#" *> nat)
   let inlineAttrs ← attributes <* eof
-  return (id, inlineAttrs)
+  return (symbol, ⟨args.map Prod.fst, groupId, inlineAttrs⟩)
 
 private def flagRefs : Parser (List Nat) := do
   tok "!llvm.module.flags"
@@ -89,6 +107,14 @@ private def flag : Parser (String × Nat × String × String) := do
   let behavior ← tok "i32" *> nat
   let key ← tok "," *> tok "!" *> quoted
   tok ","
+  if behavior == 5 || behavior == 6 then
+    -- Append and AppendUnique take a metadata node, not a scalar flag.
+    let node ← skipChar '!' *> manyChars any
+    unless node.endsWith "}" do fail "missing module flag terminator"
+    let payload := (node.dropEnd 1).toString.trimAscii.copy
+    unless payload.toNat?.isSome || (payload.startsWith "{" && payload.endsWith "}") do
+      fail "expected an append metadata node"
+    return (key, behavior, "metadata", payload)
   let ty ← ident
   let value ← ident
   tok "}"
@@ -124,7 +150,7 @@ private def globalString : Parser (String × Array UInt8) := do
 
 structure Metadata where
   groups : Std.HashMap Nat Attributes := {}
-  mz : Option (Option Nat × Attributes) := none
+  qis : Std.HashMap String QISDecl := {}
   strings : Std.HashMap String (Array UInt8) := {}
   refs : Option (List Nat) := none
   nodes : Std.HashMap Nat String := {}
@@ -135,9 +161,10 @@ def Metadata.add (m : Metadata) (line : String) (mode : ReadMode) : Except Strin
     if m.groups.contains id then throw s!"duplicate attribute group #{id}"
     return {m with groups := m.groups.insert id attrs}
   if line.startsWith "declare" then
-    if mode == .strict && line.contains "@__quantum__qis__mz__body" then
-      if m.mz.isSome then throw "duplicate mz declaration"
-      return {m with mz := some (← measurement.run line)}
+    if mode == .strict && line.contains "@__quantum__qis__" then
+      let (symbol, decl) ← declaration.run line
+      if m.qis.contains symbol then throw s!"duplicate QIS declaration '{symbol}'"
+      return {m with qis := m.qis.insert symbol decl}
     return m
   if line.startsWith "@" then
     if let .ok (name, data) := globalString.run line then
@@ -161,11 +188,32 @@ def Metadata.attrs (m : Metadata) (id : Nat) : Except String Attributes := do
   let some attrs := m.groups[id]? | throw s!"missing attributes #{id}"
   return attrs
 
-def Metadata.checkMeasurement (m : Metadata) : Except String Unit := do
-  let some (id, inlineAttrs) := m.mz | throw "missing mz declaration"
-  let grouped ← match id with | some i => m.attrs i | none => pure {}
-  unless grouped["irreversible"]? == some none || inlineAttrs["irreversible"]? == some none do
-    throw "mz must have the irreversible attribute"
+private def Metadata.checkQIS (m : Metadata) (symbol : String) (angles ptrs : Nat)
+    (measurement := false) (allowIrreversible := false) : Except String Unit := do
+  let some d := m.qis[symbol]? | throw s!"missing QIS declaration '{symbol}'"
+  unless d.args == List.replicate angles "double" ++ List.replicate ptrs "ptr" do
+    throw s!"QIS declaration does not match call to '{symbol}'"
+  let grouped ← match d.groupId with | some i => m.attrs i | none => pure {}
+  let marker := d.inlineAttrs["irreversible"]? <|> grouped["irreversible"]?
+  if measurement then
+    unless marker == some none do throw "mz must have the irreversible attribute"
+  else if !allowIrreversible && marker.isSome then
+    throw s!"unexpected irreversible attribute on '{symbol}'"
+
+def Metadata.checkRead (m : Metadata) : Except String Unit :=
+  m.checkQIS "read_result__body" 0 1
+
+private def Metadata.checkCall (m : Metadata) : Call → Except String Unit
+  | .unitary name args qs => m.checkQIS name args.length qs.length
+  | .reset _ => m.checkQIS "reset__body" 0 1 (allowIrreversible := true)
+  | .barrier qs => m.checkQIS s!"barrier_{qs.length}__body" 0 qs.length
+
+def Metadata.checkDeclarations (m : Metadata) (code : List Statement) : Except String Unit := do
+  for s in code do
+    match s with
+    | .mz .. => m.checkQIS "mz__body" 0 2 (measurement := true)
+    | .call c => m.checkCall c
+    | .readBranch _ yes no => for c in yes ++ no do m.checkCall c
 
 def Metadata.checkFlags (m : Metadata) (mode : ReadMode) : Except String Unit := do
   let some refs := m.refs | do
@@ -186,7 +234,13 @@ def Metadata.checkFlags (m : Metadata) (mode : ReadMode) : Except String Unit :=
         throw "unsupported QIR major version"
     | "qir_minor_version" =>
       unless behavior == 7 && ty == "i32" && value == "0" do throw "unsupported QIR minor version"
-    | _ => pure ()
+    | _ =>
+      -- LLVM Warning, Append, AppendUnique and Max are the permitted extensions.
+      if mode == .strict && ![2, 5, 6, 7].contains behavior then
+        throw s!"unsupported merge behavior {behavior} for module flag '{name}'"
+      if mode == .strict && (behavior == 5 || behavior == 6) then
+        if let some ref := value.toNat? then
+          unless m.nodes.contains ref do throw s!"missing metadata node !{ref}"
   if mode == .strict then
     for key in ["qir_major_version", "qir_minor_version", "dynamic_qubit_management",
                 "dynamic_result_management"] do

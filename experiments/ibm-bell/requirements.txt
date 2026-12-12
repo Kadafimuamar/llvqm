@@ -1,3 +1,4 @@
+numpy==2.5.5
 qiskit==2.6.3
 qiskit-qasm3-import==0.6.0
 qiskit-ibm-runtime==0.50.1

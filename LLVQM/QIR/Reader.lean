@@ -9,7 +9,7 @@ open Std.Internal.Parsec Std.Internal.Parsec.String
 inductive Event where
   | init
   | stmt (s : Statement)
-  | readBit (ssa : String) (r : Nat)
+  | readBit (ssa : String) (r : Nat) (qis : Bool)
   | group (count : Nat) (label : Option String)
   | recordBit (r : Nat) (label : Option String)
   deriving Inhabited
@@ -101,9 +101,10 @@ private def invocation : Parser Event := do
   tok "call"
   if let some dest := assigned then
     tok "i1"
-    tok "@__quantum__rt__read_result" <|> tok "@__quantum__qis__read_result__body"
+    let qis ← (tok "@__quantum__rt__read_result" *> pure false) <|>
+      (tok "@__quantum__qis__read_result__body" *> pure true)
     let r ← tok "(" *> pointer "%Result*" <* tok ")"
-    return .readBit dest r
+    return .readBit dest r qis
   tok "void"
   skipChar '@'
   let name ← ident
@@ -238,7 +239,9 @@ private def recover (entry : String) (table : Blocks) (metadata : Metadata)
         if initialized || next != entry || !body.isEmpty then throw "initialization must occur once at entry"
         initialized := true
       | .stmt stmt => body := body.push stmt
-      | .readBit id r => test := some (id, r)
+      | .readBit id r qis =>
+        if mode == .strict && qis then metadata.checkRead
+        test := some (id, r)
       | .group n _ =>
         recording := true
         pending := (pending - 1) + n
@@ -323,7 +326,7 @@ def readModule (source : String) (mode : ReadMode) : Except String Module := do
     | _ => throw "unsupported profile"
   if strict then
     if profile == .base then checkBaseBlocks entry table
-    if code.any (· matches .mz ..) then metadata.checkMeasurement
+    metadata.checkDeclarations code
   return ⟨profile, q, r, code, outputs⟩
 
 end LLVQM.QIR.Reader

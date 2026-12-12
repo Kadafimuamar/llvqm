@@ -236,18 +236,71 @@ private def encodeCircuit (c : Circuit) (project : Bool) : Program := Id.run do
       copies := c.outputs.mapIdx fun i r => Statement.copyOut ⟨"out", some i⟩ (slot r)
   return ⟨decls.toList ++ c.code.map encodeStmt ++ copies⟩
 
+/-- If copying every public slot would exhaust the lowering budget, route
+    singly-used destinations directly into the output register. Repeated
+    results still need a local slot and one copy per occurrence. -/
+private def directReadout (c : Circuit) : Program := Id.run do
+  let mut unique : Std.TreeMap Nat Nat := {}
+  let mut repeated : Std.TreeSet Nat := {}
+  for r in c.outputs, i in [:c.outputs.length] do
+    if unique.contains r then repeated := repeated.insert r
+    else unique := unique.insert r i
+  for r in repeated do unique := unique.erase r
+  -- c has already been packed, so this range is bounded by the code size.
+  let localSlots := (List.range c.results).filter (!unique.contains ·)
+  let indices := Std.TreeMap.ofList (localSlots.mapIdx fun i r => (r,i))
+  let out := fun i => Ref.mk "out" (some i)
+  let dest := fun r => match unique[r]? with
+    | some i => out i
+    | none => slot indices[r]!
+  let mut statements := #[]
+  if c.qubits > 0 then statements := statements.push (.declare .qubit "q" (some c.qubits))
+  if !localSlots.isEmpty then
+    statements := statements.push (.declare .bit "c" (some localSlots.length))
+  statements := statements.push (.declare .output "out" (some c.outputs.length))
+  for inst in c.code do
+    statements := statements.push (match inst with
+      | .measure q r => .measure (wire q) (some (dest r))
+      | .branch r yes no => .branch (dest r) (yes.map encodeAction) (no.map encodeAction)
+      | .op op => .action (encodeAction op))
+  for r in c.outputs, i in [:c.outputs.length] do
+    if repeated.contains r then statements := statements.push (.copyOut (out i) (dest r))
+  return ⟨statements.toList⟩
+
 /-- A register with implicit readout must have exactly the public width.
 Explicit copies preserve arbitrary selections, repetitions and permutations. -/
-def encode (p : LLVQM.Program) : Program :=
+def encodeForLimit (p : LLVQM.Program) (limit : Nat) : Program :=
   let c := p.circuit
   let written := writtenResults c.code
-  if c.outputs == written then encodeCircuit (pack c written) false
-  else encodeCircuit c true
+  let packed := pack c written
+  if c.outputs == written then encodeCircuit packed false
+  else if c.outputs.isEmpty then encodeCircuit packed true
+  else
+    let projected := encodeCircuit packed true
+    match projected.lowerWithLimit limit with
+    | .ok _ => projected
+    | .error _ => directReadout packed
 
-/-- For importers without output declarations: import the compact circuit and
-project the classical memory with the returned list of zero-based indices. -/
+def encode (p : LLVQM.Program) : Program := encodeForLimit p defaultExpansionLimit
+
+/-- The Qiskit importer treats u3 as U. Make the extra phase in LLVQM's
+    u3 explicit. Splitting the three half-angles avoids overflowing their sum. -/
+private def portableOps : Operation → List Operation
+  | .gate .u3 args qs =>
+    let phases := args.filterMap fun a =>
+      if a == 0 then none else some (Operation.gate .gphase [-a / 2] [])
+    phases ++ [.gate .u args qs]
+  | op => [op]
+
+private def portableCode : Instruction → List Instruction
+  | .op op => (portableOps op).map .op
+  | .branch r yes no => [.branch r (yes.flatMap portableOps) (no.flatMap portableOps)]
+  | i => [i]
+
+/-- For importers without output declarations, use compact memory and the
+    returned readout indices. Keep phase corrections inside their branch. -/
 def encodeWithReadout (p : LLVQM.Program) : Program × List Nat :=
   let c := pack p.circuit (writtenResults p.circuit.code)
-  (encodeCircuit c false, c.outputs)
+  (encodeCircuit { c with code := c.code.flatMap portableCode } false, c.outputs)
 
 end LLVQM.OpenQASM

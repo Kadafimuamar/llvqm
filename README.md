@@ -1,12 +1,42 @@
-# llvqm
+# LLVQM
 
-LLVQM is a low-level abstraction of a gate-based quantum machine in Lean 4.
-It is also the common representation for a bidirectional transpiler between
-a circuit subset of OpenQASM 3 and static QIR in LLVM assembly.
+**[LLVQM IR](docs/IR.md)** is the core intermediate representation of LLVQM,
+a low-level quantum machine in Lean 4. Its text format is `.llq`. A single
+file describes a circuit, its coefficient theory and the order of its
+measurement results. You can check the circuit before choosing a coefficient
+ring or assigning numerical values to its angles.
 
 ```text
-OpenQASM 3  ⇄  OpenQASM.Program  ⇄  LLVQM.Program  ⇄  QIR.Module  ⇄  LLVM .ll
+                  LLVQM IR (.llq)
+                         ⇅
+                  IR.Module ─────→ exact matrices and readout weights
+                         ⇅
+OpenQASM 3  ⇄  machine program  ⇄  QIR (.ll)
+                         ↓
+               simulator or Qiskit
 ```
+
+For example, [bell.llq](examples/bell.llq) specifies the H coefficient by
+two equations. Its interpretation over ℂ gives probabilities 1/2 for 00
+and 11. The same IR has an interpretation over 𝔽₇ with no real probability
+interpretation. Both results are [proved in Lean](LLVQM/IR/Examples/Bell.lean).
+
+```text
+llq 1
+theory Bell
+axiom 0 h star = h
+axiom 0 2 h * h * = 1
+qubit a
+qubit b
+gate h a
+gate cx a b
+measure a
+measure b
+```
+
+[Automatic inference](examples/inferred.llq) supplies gate requirements
+when there is no explicit theory. [Rotations](examples/rotations.llq)
+uses exact expressions such as `2*theta/3` and `pi/4`.
 
 ## Build and run
 
@@ -18,48 +48,75 @@ dependencies before building.
 ```sh
 lake exe cache get Mathlib.Analysis.InnerProductSpace.PiL2 Mathlib.LinearAlgebra.Matrix.PosDef \
   Mathlib.Analysis.Complex.Trigonometric Mathlib.LinearAlgebra.UnitaryGroup \
-  Mathlib.Data.Matrix.Block Mathlib.Tactic.Linarith Mathlib.Tactic.Positivity Mathlib.Tactic.Ring
+  Mathlib.Data.Matrix.Block Mathlib.Tactic.Linarith Mathlib.Tactic.Positivity Mathlib.Tactic.Ring \
+  Mathlib.CategoryTheory.Limits.Preserves.Finite Mathlib.CategoryTheory.Limits.Shapes.FiniteProducts \
+  Mathlib.CategoryTheory.Limits.Types.Products Mathlib.Data.Fintype.Sigma Mathlib.Data.ZMod.Basic \
+  Mathlib.RingTheory.RootsOfUnity.Complex Mathlib.RingTheory.Polynomial.Cyclotomic.Roots \
+  Mathlib.Algebra.Algebra.Subalgebra.Directed Mathlib.Algebra.Star.Subalgebra \
+  Mathlib.Algebra.MonoidAlgebra.Lift Mathlib.LinearAlgebra.Finsupp.LinearCombination \
+  Mathlib.Tactic.FieldSimp Mathlib.Tactic.NormNum Mathlib.Tactic.LinearCombination
 lake build
 lake test
 
-lake exe llvqm to-qir examples/bell.qasm -o /tmp/bell.ll
-lake exe llvqm to-qasm /tmp/bell.ll
-lake exe llvqm to-qiskit /tmp/bell.ll -o /tmp/bell.json
+lake exe llvqm inspect-ir examples/bell.llq
+lake exe llvqm to-qir examples/bell.llq -o /tmp/bell.ll
+lake exe llvqm to-ir /tmp/bell.ll
+lake exe llvqm to-ir examples/bell.qasm
+lake exe llvqm to-qasm --bind theta=pi/2 examples/rotations.llq
+lake exe llvqm to-qiskit examples/bell.llq -o /tmp/bell.json
 lake exe llvqm inspect-qasm examples/feedback.qasm
 lake exe llvqm inspect-qir examples/bell.ll
 ```
 
-Use `-` for standard input. Without `-o`, the tool writes to standard output.
+Use `-` for standard input and `-o PATH` to save the output. Use
+`--from ir`, `--from qasm` or `--from qir` before the input to select the
+source format explicitly. `inspect-llq` remains an alias for `inspect-ir`.
 Failed conversions report a diagnostic on standard error and exit nonzero.
-The `inspect` commands print Lean's debug representation of the circuit.
 
-With LLVM tools on your path, you can also pass a program through LLVM bitcode.
+With LLVM tools on your path, the following pipeline checks an IR file,
+emits QIR, passes it through LLVM bitcode and imports it back into IR.
 
 ```sh
-.lake/build/bin/llvqm to-qir examples/feedback.qasm |
-  llvm-as | llvm-dis | .lake/build/bin/llvqm to-qasm -
+.lake/build/bin/llvqm to-qir examples/bell.llq |
+  llvm-as | llvm-dis | .lake/build/bin/llvqm to-ir --from qir -
 ```
 
+## LLVQM IR and the machine
+
+[LLVQM IR 1](docs/IR.md) covers all 29 gates and terminal readout.
+`to-ir` on a `.llq` file writes a checked canonical form, preserving its
+theory and exact angles. The [lowering pass](LLVQM/Lowering.lean) selects
+the standard complex model for supported theories and converts bound angles
+to binary64 radians for execution. Import from QIR or OpenQASM recovers
+the exact dyadic values already stored by those front ends. Original symbols,
+equations and expressions such as `pi/4` cannot be recovered from a double.
+
+The machine also handles reset, barriers and feedback. For these, use the
+direct QIR ↔ OpenQASM path. The [adapter rules](docs/IR.md#machine-adapters)
+describe which programs can be imported and how incompatible inputs fail.
+
 ## Lean API
+
+`import LLVQM` exposes the IR, machine, simulator and format adapters.
+`import LLVQM.IR` provides just the exact executable core. Add
+`import LLVQM.IR.Verified` for the Lawvere models and proofs.
 
 ```lean
 import LLVQM
 open LLVQM
 
-def bell : String := "OPENQASM 3.0;
-include \"stdgates.inc\";
-qubit[2] q;
-h q[0];
-cx q[0], q[1];
-bit[2] c = measure q;"
+def bell := "llq 1\nqubit a\nqubit b\ngate h a\ngate cx a b\nmeasure a\nmeasure b"
 
-#eval openQASMToQIR bell
-#eval openQASMToQIR bell >>= qirToOpenQASM
+#eval toIR <$> fromIR bell
+#eval irToQIR bell
+#eval irToOpenQASM bell
+
+example (m : IR.Module) : fromIR (toIR m) = .ok m := m.parse_render
 
 def shot (draw : Float) : Except String (List Bool) := do
-  let p ← fromOpenQASM bell
+  let m ← fromIR bell
   let device := StateVector.machine fun _ => draw
-  return (← device.run p).2
+  return (← device.run (← m.lower)).2
 
 #eval shot 0.25  -- .ok [true, true]
 #eval shot 0.75  -- .ok [false, false]
@@ -67,6 +124,10 @@ def shot (draw : Float) : Except String (List Bool) := do
 
 | Task | Functions in `LLVQM` |
 | --- | --- |
+| Check and emit LLVQM IR | `fromIR`, `toIR`, `IR.Program.validate` |
+| Compile a checked IR module | `IR.Module.lower`, `IR.Module.toQIR`, `IR.Module.toOpenQASM` |
+| Import a representable program | `Program.toIR`, `QIR.Module.toIR`, `OpenQASM.Program.toIR` |
+| Translate IR text | `irToQIR`, `irToOpenQASM`, `qirToIR`, `openQASMToIR` |
 | Parse and print syntax trees | `OpenQASM.parse`, `OpenQASM.Program.render`, `QIR.parse`, `QIR.Module.render` |
 | Translate syntax trees | `OpenQASM.Program.toQIR`, `QIR.Module.toOpenQASM` |
 | Lower text to a checked machine program | `fromOpenQASM`, `fromQIR` |
@@ -153,11 +214,17 @@ example (p : Program) :
   proves the complete circuit outputs 00 and 11 with probability 1/2 each.
   `Bell.qir_distribution` transports this result through structured QIR.
 
-The proof boundary starts at the LLVQM circuit. `gate` accepts real angles
-directly. For a translated program, `angle` interprets each finite binary64
+For LLVQM IR, [the verified entry point](LLVQM/IR/Verified.lean) checks the
+source grammar, coefficient requirements and exact semantics. Each checked
+module has a unitary matrix and normalized readout weights over its own
+coefficient ring. [Bell.lower](LLVQM/IR/Examples/Bell.lean) connects the
+literal `.llq` example to the machine program in the probability proof.
+
+For machine programs, `gate` accepts real angles directly and
+`angle` interprets each finite binary64
 parameter as its exact dyadic value. A parsed expression such as `pi/2`
 has already been rounded by the frontend. The QIR and OpenQASM probability
-theorems use the shared lowering semantics. They do not verify text parsing,
+theorems use the shared lowering semantics. They do not verify QIR or OpenQASM text parsing,
 external hardware, or floating-point simulation against the mathematical model.
 
 ## Verified OpenQASM experiment
@@ -195,11 +262,13 @@ The writer emits OpenQASM 3.0.
 [Lowering](LLVQM/OpenQASM/Basic.lean) flattens registers in declaration order.
 Explicit `output bit` declarations select results. In their absence, the
 default is the last value written to each named measurement slot in address
-order. Discarded measurements use scratch slots. With implicit readout,
-the writer packs written slots in address order and updates all branch
-references. Unused slot numbers and spare capacity can change during this
-round trip. The writer uses terminal
-copies into an output register for reordered, repeated, or selected outputs.
+order. Discarded measurements use scratch slots. The writer packs written
+slots in address order and updates branch references and output indices.
+This can change internal slot numbers and spare capacity. Public results
+keep their order and multiplicity. The writer normally uses terminal copies
+for reordered, repeated or selected results. If those copies exceed the
+expansion budget, it measures singly returned results directly into the
+output register and copies only repeated results.
 It uses the LLVQM-specific `pragma llvqm no_outputs` when measurements exist
 but none are returned. Other tools may ignore that pragma. The directive
 occupies one line. Additional text in its payload is rejected.
@@ -209,7 +278,10 @@ measurements, resets and branches each cost one unit per expanded instruction.
 Both arms count. A barrier costs one plus its wire count. Each declared
 output bit and each copied output bit costs one unit. Sparse references to
 large registers remain possible. Use `ast.lowerWithLimit budget` to set the
-limit explicitly after `OpenQASM.parse`.
+limit explicitly after `OpenQASM.parse`. The QIR converter checks the emitted
+program against the same budget. If it still exceeds the limit, `to-qasm`
+returns an error. Lean clients can use `QIR.Module.toOpenQASMWithLimit`
+to choose a different budget.
 
 User-defined gates, gate modifiers, runtime arithmetic, loops, nested
 conditions, general assignments, timing, and calibration are outside this
@@ -222,6 +294,12 @@ pragma. For such circuits, use `llvqm to-qiskit INPUT.ll`. Its JSON contains
 the QASM with compact classical memory and the zero-based indices of the
 public bits in QIR recording order. This preserves omitted, repeated and
 reordered results. A Qiskit counts key starts with the highest index.
+
+The pinned importer treats `u3` as `U`. The `to-qiskit` path therefore
+emits `U(θ,φ,λ)` with explicit `gphase` operations totaling −(θ+φ+λ)/2,
+including inside conditional branches. Use this path for Qiskit input
+from both `.llq` and `.ll`. The ordinary `to-qasm` path retains the
+OpenQASM `u3` spelling.
 
 ```python
 import json
@@ -264,8 +342,16 @@ array grouping. Labels are regenerated.
 
 The default reader checks the supported static QIR 2.0 subset, including
 referenced module flags, exact entry attributes, initialization in the entry
-block, the four Base Profile blocks, the `mz` declaration and unique
-non-null output labels. For the older `EntryPoint`, `requiredQubits`,
+block, the four Base Profile blocks and unique non-null output labels.
+It checks the declarations of called QIS functions, including calls in
+both branch arms. It checks return and parameter types, inline attributes
+and referenced attribute groups. The `mz` result pointer must be `writeonly`
+and the function must be marked `"irreversible"`. The reader rejects that
+marker on unitary gates, barriers and result reads. Additional module flags
+may use Warning (2), Append (5), AppendUnique (6) or Max (7). The append
+behaviors require metadata nodes.
+
+For the older `EntryPoint`, `requiredQubits`,
 `requiredResults` spelling, opt in with `llvqm to-qasm --legacy-qir INPUT.ll`
 or `fromQIR source .legacy`. Legacy input can omit initialization, module
 flags and measurement declarations and may use null labels. The default

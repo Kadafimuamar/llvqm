@@ -1,0 +1,7 @@
+llq 1
+angle theta
+qubit q
+gate rz theta/3 q
+gate rz 2*theta/3 q
+gate rz pi/4 q
+measure q

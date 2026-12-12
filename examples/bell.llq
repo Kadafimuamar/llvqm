@@ -1,0 +1,12 @@
+llq 1
+# h is the coefficient multiplying each entry of the Hadamard sign matrix.
+theory Bell
+axiom 0 h star = h
+axiom 0 2 h * h * = 1
+
+qubit a
+qubit b
+gate h a
+gate cx a b
+measure a
+measure b
