@@ -16,32 +16,48 @@ private def rejects (result : Except String α) (context : String) : IO Unit :=
   | .error _ => pure ()
   | .ok _ => throw (IO.userError s!"unexpectedly accepted {context}")
 
+private def parseQASM (source : String) : Except String Program :=
+  OpenQASM.parse source >>= OpenQASM.Program.lower
+
+private def parseQIR (source : String) (mode : QIR.ReadMode := .strict) : Except String Program :=
+  QIR.parse source mode >>= QIR.Module.lower
+
+private def renderQIR (p : Program) : String := (QIR.encode p).render
+
+private def roundTripQIR (p : Program) : IO Unit := do
+  let qir ← getOk (parseQIR (renderQIR p))
+  expect (p.circuit == qir.circuit) s!"QIR codec mismatch\n{renderQIR p}"
+
 private def roundTrip (p : Program) : IO Unit := do
-  let qir ← getOk (fromQIR (toQIR p))
-  let qasm ← getOk (fromOpenQASM (toOpenQASM p))
-  expect (p.circuit == qir.circuit) s!"QIR mismatch\n{toQIR p}"
-  expect (p.circuit == qasm.circuit) s!"OpenQASM mismatch\n{toOpenQASM p}"
+  let m ← getOk p.toIR
+  let qir ← getOk (QIR.readIR (← getOk m.toQIR).render)
+  let qasm ← getOk (OpenQASM.readIR (← getOk m.toOpenQASM).render)
+  expect (toIR m == toIR qir) "LLQ round trip through QIR"
+  if m.program.code.any (fun c => c.gate == .u || c.gate == .u3) then
+    -- OpenQASM export decomposes these gates. Its emitted form is stable.
+    let reimport ← getOk (OpenQASM.readIR (← getOk qasm.toOpenQASM).render)
+    expect (toIR qasm == toIR reimport) "LLQ round trip through normalized OpenQASM"
+  else
+    expect (toIR m == toIR qasm) "LLQ round trip through OpenQASM"
 
 private def bell : Circuit :=
   ⟨2, 2, [.op (.gate .h [] [0]), .op (.gate .cx [] [0, 1]), .measure 0 0, .measure 1 1], [0, 1]⟩
 
 private def testPrograms : IO Unit := do
   let src ← IO.FS.readFile "examples/bell.qasm"
-  let p ← getOk (fromOpenQASM src)
+  let p ← getOk (parseQASM src)
   expect (p.circuit == bell) "Bell circuit"
   expect ((QIR.encode p).profile == .base) "base profile"
   roundTrip p
   let feedback ← IO.FS.readFile "examples/feedback.qasm"
-  let a ← getOk (fromOpenQASM feedback)
+  let a ← getOk (parseQASM feedback)
   expect ((QIR.encode a).profile == .adaptive) "adaptive profile"
   expect (a.circuit.code[2]? == some (.op (.gate .cx [] [0, 2]))) "broadcast with scalar"
   expect (a.circuit.code[6]? == some (.branch 0
     [.gate .sdg [] [2], .gate .ry [1.5707963267948966] [1]] [.gate .x [] [1]])) "condition polarity"
-  roundTrip a
-  let f ← getOk (openQASMToQIR feedback)
-  let text ← getOk (qirToOpenQASM f)
-  expect (text == toOpenQASM a) "end-to-end CLI pipeline"
-  expect (text.contains "if (c[0])") "condition on a single bit"
+  roundTripQIR a
+  rejects (OpenQASM.readIR feedback) "OpenQASM feedback in LLQ"
+  rejects (QIR.readIR (renderQIR a)) "QIR feedback in LLQ"
   for code in ["OPENQASM 3;", "qubit q; x q;", "qubit q; measure q;",
       "qubit[2] q; bit b; measure q[0]; b = measure q[1];",
       "qubit[2] q; bit[2] b = measure q; if (b[1]) z q[0];",
@@ -52,60 +68,45 @@ private def testPrograms : IO Unit := do
       "/*multi\nline*/qubit q; // text\nrx(1 + 2*3 - 5/2) q; ry(-π/2) q; p(tau) q;",
       "qubit q; u2(pi, 0) q; phase(0.25) q; u1(0) q; rz(1.234e-17) q;",
       "qubit[2] a; qubit[2] b; CX a, b; cphase(1) a, b;"] do
-    roundTrip (← getOk (fromOpenQASM code))
-  for outputs in [[], [1], [1, 0], [1, 0, 1]] do
-    let source ← getOk ({ bell with outputs } : Circuit).validate
-    roundTrip source
-    let (packed, indices) := OpenQASM.encodeWithReadout source
-    expect (indices == outputs && (← getOk packed.lower).circuit == bell) "external readout map"
-  let sparse ← getOk (fromOpenQASM
-    "qubit q; bit[8] tmp; output bit result; x q; result=measure q; if(result) x q;")
-  let compact ← getOk (qirToOpenQASM (toQIR sparse))
-  let dense ← getOk (fromOpenQASM compact)
-  expect (dense.circuit == ⟨1, 1, [.op (.gate .x [] [0]), .measure 0 0,
-    .branch 0 [.gate .x [] [0]] []], [0]⟩) "pack sparse readout including branch"
-  expect (compact == toOpenQASM dense) "packed round trip is stable"
-  let scratch ← getOk (fromOpenQASM "qubit q; bit[6] b; measure q; b[3]=measure q;")
-  let (external, mapping) := OpenQASM.encodeWithReadout scratch
-  expect (mapping == [0] && (← getOk external.lower).circuit.results == 2) "private scratch"
-  let blank ← getOk (fromOpenQASM "qubit q; bit[1024] unused; x q;")
-  expect (!(toOpenQASM blank).contains "bit[1024]") "unwritten memory is not public"
+    let qasm ← getOk (OpenQASM.parse code)
+    let parsed ← getOk (OpenQASM.parse qasm.render)
+    expect ((← getOk parsed.lower).circuit == (← getOk qasm.lower).circuit) "OpenQASM text codec"
 
 private def testMachine : IO Unit := do
   let pair ← getOk bell.validate
-  let entangled ← getOk (fromOpenQASM "qubit[2] q; h q[0]; cx q[0], q[1];")
+  let entangled ← getOk (parseQASM "qubit[2] q; h q[0]; cx q[0], q[1];")
   let (state, _) ← getOk ((StateVector.machine (fun _ => 0.5)).run entangled)
   expect (((state.probabilityOne 0) - 0.5).abs < 1e-12) "Bell marginal"
   expect (state.amplitudes[1]!.normSq == 0 && state.amplitudes[2]!.normSq == 0) "Bell amplitudes"
-  let correction ← getOk (fromOpenQASM
+  let correction ← getOk (parseQASM
     "qubit[2] q; bit[2] c; h q[0]; cx q[0], q[1]; c[0]=measure q[0];
      if(c[0]) x q[1]; reset q[0]; c[1]=measure q[1];")
-  let translated ← getOk (fromQIR (toQIR correction))
+  let translated ← getOk (parseQIR (renderQIR correction))
   for sample in [0.25, 0.75] do
     let m := StateVector.machine fun i => if i == 0 then sample else 1 - sample
     let bit : Bool := sample < 0.5
     expect ((← getOk (m.run pair)).2 == [bit, bit]) "measurement collapse"
     let (s, outputs) ← getOk (m.run translated)
     expect (outputs == [bit, false] && s.draws == 3 && s.probabilityOne 0 == 0) "reset and feedback"
-  let swaps ← getOk (fromOpenQASM
+  let swaps ← getOk (parseQASM
     "qubit[3] q; bit[3] b; x q[0]; cx q[0],q[1]; cswap q[0],q[1],q[2];
      ccx q[0],q[2],q[1]; rx(pi) q[0]; b = measure q;")
   let (_, bits) ← getOk ((StateVector.machine (fun _ => 0.5)).run swaps)
   expect (bits == [false, true, true]) "controls"
   rejects ((StateVector.machine (fun _ => 0.5) 1).run pair) "simulator limit"
-  let huge ← getOk (fromOpenQASM "qubit[1000000000] q; x q[0];")
+  let huge ← getOk (parseQASM "qubit[1000000000] q; x q[0];")
   rejects ((StateVector.machine (fun _ => 0.5)).run huge) "state vector allocation"
 
 private def testGates : IO Unit := do
   let code := Gate.all.map fun g =>
     Instruction.op (.gate g (List.replicate g.parameters (-0.125)) (List.range g.arity))
   roundTrip (← getOk (Circuit.validate ⟨3, 0, code, []⟩))
-  let p ← getOk (fromOpenQASM "qubit q; rx(1 + 2*3 - 5/2) q; ry(-(1+2)*.5) q;")
+  let p ← getOk (parseQASM "qubit q; rx(1 + 2*3 - 5/2) q; ry(-(1+2)*.5) q;")
   expect (p.circuit.code == [.op (.gate .rx [5] [0]), .op (.gate .ry [-1.5] [0])]) "precedence"
   for (expr, angle) in [("(1/2)*2*pi", 0.0), ("5/2", 2.0), ("5.0/2", 2.5),
       ("5/2e0", 2.5), ("-5/2", -3.0), ("5/(-2)", -3.0), ("pi/2", 1.5707963267948966),
       ("9007199254740993-9007199254740992", 1.0)] do
-    let program ← getOk (fromOpenQASM s!"qubit q; rx({expr}) q;")
+    let program ← getOk (parseQASM s!"qubit q; rx({expr}) q;")
     expect (program.circuit.code == [.op (.gate .rx [angle] [0])]) expr
     roundTrip program
   for bits in ([0, 1, 0x8000000000000000, 0x3FF921FB54442D18, 0x7FEFFFFFFFFFFFFF,
@@ -133,11 +134,11 @@ yes:
 attributes #7 = { \"EntryPoint\" \"requiredQubits\"=\"2\" \"requiredResults\"=\"1\" }"
 
 private def testReader : IO Unit := do
-  rejects (fromQIR externalIR) "implicit downgrade to legacy QIR"
-  let p ← getOk (fromQIR externalIR .legacy)
+  rejects (parseQIR externalIR) "implicit downgrade to legacy QIR"
+  let p ← getOk (parseQIR externalIR .legacy)
   expect (p.circuit == ⟨2, 1, [.measure 0 0, .branch 0 [.gate .x [] [1]] []], [0]⟩) "recover CFG"
-  roundTrip p
-  let src := toQIR (← getOk bell.validate)
+  roundTripQIR p
+  let src := renderQIR (← getOk bell.validate)
   for (a, b) in [("h__body", "unknown__body"), ("ptr null, ptr inttoptr", "ptr %x, ptr inttoptr"),
       ("i1 false", "i1 true"), ("i64 1 to ptr", "i64 2 to ptr"), ("ret i64 0", "ret i64 3"),
       ("br label %body", "br label %entry"), ("br label %body", "br label %missing"),
@@ -154,64 +155,63 @@ private def testReader : IO Unit := do
       ("!0, !1, !2, !3", "!0, !1, !2"), ("!0, !1, !2, !3", "!0, !1, !2, !7"),
       ("ret i64 0", "ret void"), ("\"entry_point\"", "\"entry_point\" \"entry_point\"")] do
     expect (src.contains a) s!"missing test fixture {a}"
-    rejects (fromQIR (src.replace a b)) s!"{a} -> {b}"
+    rejects (parseQIR (src.replace a b)) s!"{a} -> {b}"
   let hDecl := "declare void @__quantum__qis__h__body(ptr)"
   for replacement in ["", hDecl ++ " #1", hDecl ++ " \"irreversible\"", hDecl ++ " #8",
       hDecl.replace "ptr" "double", hDecl ++ "\n" ++ hDecl] do
-    rejects (fromQIR (src.replace hDecl replacement)) replacement
-  discard (getOk (fromQIR (src ++ "\ndeclare void @__quantum__qis__mz__body_extra(ptr)\n")))
-  let guarded ← getOk (fromOpenQASM "qubit q; bit b=measure q; if (b) h q; else x q;")
-  let branchIR := toQIR guarded
+    rejects (parseQIR (src.replace hDecl replacement)) replacement
+  discard (getOk (parseQIR (src ++ "\ndeclare void @__quantum__qis__mz__body_extra(ptr)\n")))
+  let tupleSrc := src.replace "array_record_output" "tuple_record_output"
+  expect ((← getOk (parseQIR tupleSrc)).circuit == bell) "tuple runtime declaration"
+  for (input, signature) in [(src, "void @__quantum__rt__initialize(ptr)"),
+      (src, "void @__quantum__rt__array_record_output(i64, ptr)"),
+      (tupleSrc, "void @__quantum__rt__tuple_record_output(i64, ptr)"),
+      (src, "void @__quantum__rt__result_record_output(ptr, ptr)")] do
+    let decl := "declare " ++ signature
+    expect (input.contains decl) s!"missing fixture declaration {decl}"
+    for replacement in ["", decl.replace "void" "i1", decl.replace "ptr" "i64",
+        decl ++ " #8", decl ++ "\n" ++ decl] do
+      rejects (parseQIR (input.replace decl replacement)) s!"invalid runtime declaration {decl}"
+  let guarded ← getOk (parseQASM "qubit q; bit b=measure q; if (b) h q; else x q;")
+  let branchIR := renderQIR guarded
+  let rtReadDecl := "declare i1 @__quantum__rt__read_result(ptr readonly)"
+  expect (branchIR.contains rtReadDecl) "missing runtime read fixture"
+  for replacement in ["", rtReadDecl.replace "i1" "void", rtReadDecl.replace "ptr" "i64"] do
+    rejects (parseQIR (branchIR.replace rtReadDecl replacement)) "invalid runtime read declaration"
   let readQIS := branchIR.replace "@__quantum__rt__read_result" "@__quantum__qis__read_result__body"
   let readDecl := "declare i1 @__quantum__qis__read_result__body(ptr readonly)"
   expect (readQIS.contains readDecl) "missing QIS read fixture"
-  expect ((← getOk (fromQIR readQIS)).circuit == guarded.circuit) "QIS read declaration"
+  expect ((← getOk (parseQIR readQIS)).circuit == guarded.circuit) "QIS read declaration"
   for replacement in ["", readDecl.replace "i1" "void", readDecl ++ " #1"] do
-    rejects (fromQIR (readQIS.replace readDecl replacement)) "invalid QIS read declaration"
+    rejects (parseQIR (readQIS.replace readDecl replacement)) "invalid QIS read declaration"
   for sym in ["h", "x"] do
     let decl := s!"declare void @__quantum__qis__{sym}__body(ptr)"
-    rejects (fromQIR (branchIR.replace decl (decl ++ " #1"))) "irreversible operation in arm"
+    rejects (parseQIR (branchIR.replace decl (decl ++ " #1"))) "irreversible operation in arm"
   let withFlag := fun (behavior : Nat) (data : String) =>
     (src.replace "!0, !1, !2, !3" "!0, !1, !2, !3, !4") ++
       "\n!4 = !{i32 " ++ toString behavior ++ ", !\"extra\", " ++ data ++ "}\n"
   for merge in [1, 3, 4, 8, 9] do
-    rejects (fromQIR (withFlag merge "i32 1")) "unsupported module flag behavior"
-  for merge in [2, 7] do discard (getOk (fromQIR (withFlag merge "i32 1")))
-  for merge in [5, 6] do discard (getOk (fromQIR (withFlag merge "!{i32 1}")))
-  rejects (fromQIR (withFlag 5 "!42")) "missing flag node"
-  discard (getOk (fromQIR (withFlag 6 "!5" ++ "!5 = !{i32 1}\n")))
+    rejects (parseQIR (withFlag merge "i32 1")) "unsupported module flag behavior"
+  for merge in [2, 7] do discard (getOk (parseQIR (withFlag merge "i32 1")))
+  for merge in [5, 6] do discard (getOk (parseQIR (withFlag merge "!{i32 1}")))
+  rejects (parseQIR (withFlag 5 "!42")) "missing flag node"
+  discard (getOk (parseQIR (withFlag 6 "!5" ++ "!5 = !{i32 1}\n")))
   let withSpaces := (src.replace "llvqm" "a; b").replace ", i1 false" ",\ti1 false"
-  expect ((← getOk (fromQIR withSpaces)).circuit == bell) "quoted semicolons and metadata whitespace"
-  let high ← getOk (fromOpenQASM "qubit[9223372036854775809] q; x q[9223372036854775808];")
-  let signed := (toQIR high).replace "i64 9223372036854775808" "i64 -9223372036854775808"
-  expect ((← getOk (fromQIR signed)).circuit == high.circuit) "llvm-dis signed spelling"
-  rejects (fromQIR ((toQIR p).replace "adaptive_profile" "base_profile")) "feedback in base profile"
-  rejects (fromQIR (externalIR.replace "br i1 %0" "br i1 %1") .legacy) "mismatched SSA value"
-  rejects (fromQIR (externalIR.replace "%Qubit* null" "%Result* null") .legacy) "wrong pointer type"
+  expect ((← getOk (parseQIR withSpaces)).circuit == bell) "quoted semicolons and metadata whitespace"
+  let high ← getOk (parseQASM "qubit[9223372036854775809] q; x q[9223372036854775808];")
+  let signed := (renderQIR high).replace "i64 9223372036854775808" "i64 -9223372036854775808"
+  expect ((← getOk (parseQIR signed)).circuit == high.circuit) "llvm-dis signed spelling"
+  rejects (parseQIR ((renderQIR p).replace "adaptive_profile" "base_profile")) "feedback in base profile"
+  rejects (parseQIR (externalIR.replace "br i1 %0" "br i1 %1") .legacy) "mismatched SSA value"
+  rejects (parseQIR (externalIR.replace "%Qubit* null" "%Result* null") .legacy) "wrong pointer type"
 
 private def testExpansion : IO Unit := do
-  -- 4 instruction units + 3 outputs + 2 copies. The unique output stores
-  -- the first measurement and must also feed the branch before the copies.
-  let mixed ← getOk (Circuit.validate ⟨2, 2, [.measure 0 0, .branch 0 [] [.gate .x [] [1]],
-    .measure 1 1], [1,0,1]⟩)
-  let emitted ← getOk ((QIR.encode mixed).toOpenQASMWithLimit 9)
-  let recovered ← getOk ((← getOk (OpenQASM.parse emitted.render)).lowerWithLimit 9)
-  let sim := StateVector.machine (fun _ => 0.5)
-  expect ((← getOk (sim.run recovered)).2 == [true,false,true]) "direct and repeated results"
-  rejects ((QIR.encode mixed).toOpenQASMWithLimit 8) "unrepresentable readout budget"
-  let wide ← getOk (openQASMToQIR
-    "qubit[33334] q; output bit[33334] b; b=measure q; measure q[0];")
-  let projected ← getOk (fromOpenQASM (← getOk (qirToOpenQASM wide)))
-  let (_, publicBits) := OpenQASM.encodeWithReadout projected
-  expect (publicBits == List.range' 1 33334 && projected.circuit.code.length == 33335)
-    "preserve public measurements within the expansion limit"
-  let sparse ← getOk (openQASMToQIR
-    "qubit q; bit[18446744073709551614] tmp; output bit x; x=measure q; tmp[0]=measure q;")
-  let compact ← getOk (fromOpenQASM (← getOk (qirToOpenQASM sparse)))
-  expect (compact.circuit.results == 2 && compact.circuit.outputs == [1]) "sparse explicit readout"
   let openProgram ← getOk (OpenQASM.parse "qubit[4] q; h q; reset q;")
   rejects (openProgram.lowerWithLimit 7) "cumulative expansion limit"
   discard (getOk (openProgram.lowerWithLimit 8))
+  let phasedBroadcast ← getOk (OpenQASM.parse "qubit[4] q; U(pi, 0, 0) q;")
+  rejects (phasedBroadcast.lowerWithLimit 7) "broadcast phase counts towards expansion limit"
+  expect ((← getOk (phasedBroadcast.lowerWithLimit 8)).circuit.code.length == 8) "phase per broadcast wire"
   for src in ["qubit[5] q; h q;", "qubit[5] q; reset q;", "qubit[5] q; measure q;",
       "qubit[5] q; bit[5] b = measure q;", "qubit[5] q; barrier;", "qubit[5] q; barrier q;",
       "qubit[2] q; bit b=measure q[0]; if(b) h q; else x q;",
@@ -219,7 +219,7 @@ private def testExpansion : IO Unit := do
     rejects ((← getOk (OpenQASM.parse src)).lowerWithLimit 4) src
   for src in ["qubit[1000000000] q; bit c; c=measure q;", "qubit[1000000000] q; cx q;",
       "output bit[1000000000] out;", "qubit[1000000000] q; h q;"] do
-    rejects (fromOpenQASM src) src
+    rejects (parseQASM src) src
 
 private def testErrors : IO Unit := do
   for src in ["OPENQASM 2.0;", "OPENQASM 3.0; include \"missing.inc\";", "/*", "qubit[0] q;",
@@ -231,8 +231,8 @@ private def testErrors : IO Unit := do
       "qubit q; for int i in [0:2] {x q;}", "qubit q; rx(1/(1/2)) q;",
       "qubit q;\npragma llvqm no_outputs x q;\nmeasure q;",
       "qubit q;\npragma llvqm\nno_outputs\nmeasure q;"] do
-    rejects (fromOpenQASM src) src
-  let pragmaTest ← getOk (fromOpenQASM "qubit q;\r\npragma\tllvqm no_outputs\r\nx q; measure q;")
+    rejects (parseQASM src) src
+  let pragmaTest ← getOk (parseQASM "qubit q;\r\npragma\tllvqm no_outputs\r\nx q; measure q;")
   expect (pragmaTest.circuit == ⟨1, 1, [.op (.gate .x [] [0]), .measure 0 0], []⟩) "pragma line"
   for c in [Circuit.mk 1 0 [.measure 0 0] [], ⟨1, 1, [], [0]⟩, ⟨1, 0, [.op (.reset 1)], []⟩,
       ⟨1, 0, [.op (.gate .ry [Float.nan] [0])], []⟩] do
@@ -337,19 +337,6 @@ private def testIRPeriods : IO Unit := do
     expect (p.circuit.code == [.op (.gate g expected (List.range g.arity))]) s!"period of {g.name}"
     expect ((toIR m).contains "18014398509481986*pi") "preserve exact source coefficient"
 
-private def testPortableU3 : IO Unit := do
-  -- Qiskit gives u3 and U the same meaning, so the portable output must
-  -- make the phase explicit. Check both columns with complex amplitudes.
-  let backend := StateVector.machine (fun _ => 0.5)
-  for prep in ["", "x q;"] do
-    let p ← getOk (fromOpenQASM s!"qubit q; {prep} u3(pi/3,-pi/5,pi/7) q;")
-    let (out, _) := OpenQASM.encodeWithReadout p
-    expect (!out.render.contains "u3(" && out.render.contains "gphase(") "portable u3 spelling"
-    let original ← getOk (backend.run p)
-    let exported ← getOk (backend.run (← getOk (fromOpenQASM out.render)))
-    for a in original.1.amplitudes, b in exported.1.amplitudes do
-      expect ((a.re - b.re).abs < 1e-12 && (a.im - b.im).abs < 1e-12) "u3 matrix entry"
-
 private def testIRAdapters : IO Unit := do
   let source ← IO.FS.readFile "examples/bell.llq"
   for name in ["inferred", "coefficients", "bell", "rotations"] do
@@ -360,8 +347,8 @@ private def testIRAdapters : IO Unit := do
     expect (toIR (← getOk (fromIR printed)) == printed) s!"IR stable spelling {name}"
   let m ← getOk (fromIR source)
   expect ((← getOk m.lower).circuit == bell) "IR Bell lowering"
-  expect ((← getOk (fromQIR (← getOk (irToQIR source)))).circuit == bell) "IR to QIR"
-  expect ((← getOk (fromOpenQASM (← getOk (irToOpenQASM source)))).circuit == bell) "IR to QASM"
+  expect ((← getOk (parseQIR (← getOk (irToQIR source)))).circuit == bell) "IR to QIR"
+  expect ((← getOk (parseQASM (← getOk (irToOpenQASM source)))).circuit == bell) "IR to QASM"
   let impQIR ← getOk (qirToIR (← IO.FS.readFile "examples/bell.ll"))
   let impQASM ← getOk (openQASMToIR (← IO.FS.readFile "examples/bell.qasm"))
   expect (impQIR == impQASM && (← getOk (← getOk (fromIR impQIR)).lower).circuit == bell)
@@ -404,9 +391,70 @@ private def testIRAdapters : IO Unit := do
       "qubit q; bit[2] b; b[0]=measure q; b[1]=measure q;",
       "qubit[9223372036854775809] q; x q[9223372036854775808];"] do
     rejects (openQASMToIR src) s!"unrepresentable IR {src}"
-  for outputs in [[0], [1,0], [0,0]] do
+  let reversed ← getOk ({bell with outputs := [1, 0]} : Circuit).validate
+  let imported ← getOk (QIR.readIR (renderQIR reversed))
+  expect (imported.program.outputs == [1, 0]) "QIR recording order determines LLQ readout"
+  let sparse ← getOk (OpenQASM.readIR
+    "qubit[2] q; bit[8] tmp; output bit[2] out; out[1]=measure q[0]; out[0]=measure q[1];")
+  expect (sparse.program.outputs == [1, 0]) "OpenQASM output order determines LLQ readout"
+  for outputs in [[0], [0,0]] do
     let p ← getOk ({bell with outputs} : Circuit).validate
     rejects p.toIR "incompatible public result order"
+
+private def testOptimizerCLI : IO Unit := do
+  let some bin := (← IO.appPath).parent | throw (IO.userError "expected an executable directory")
+  let cli := bin / (if System.Platform.isWindows then "llvqm.exe" else "llvqm")
+  let run := fun (args : Array String) (input : Option String) =>
+    IO.Process.output {cmd := cli.toString, args} input
+  let qasm := "qubit[2] q; bit[2] b; x q[0]; x q[0]; x q[0]; x q[1]; b = measure q;"
+  let imported ← run #["to-ir", "--from", "qasm", "-"] (some qasm)
+  expect (imported.exitCode == 0) imported.stderr
+  let listing ← run #["opt", "--print-passes"] none
+  expect (listing.exitCode == 0 && listing.stdout == "cancel-x\n") "pass list"
+  let verified ← run #["verify", "-"] (some imported.stdout)
+  expect (verified.exitCode == 0 && verified.stdout.isEmpty && verified.stderr.isEmpty) "verify stdin"
+
+  let optimized ← run #["opt", "--passes=cancel-x,cancel-x", "--verify-each", "--time-passes",
+    "--print-ir-before-all", "--print-ir-after-all", "-"] (some imported.stdout)
+  expect (optimized.exitCode == 0) optimized.stderr
+  expect (optimized.stderr.contains "IR before pass 1 (cancel-x)" &&
+    optimized.stderr.contains "IR after pass 2 (cancel-x)" &&
+    optimized.stderr.contains "verify after pass 2 (cancel-x):") "per-pass trace and timing"
+  let optimizedIR ← getOk (fromIR optimized.stdout)
+  let original ← getOk (fromIR imported.stdout)
+  expect (decide ({optimizedIR.program with code := original.program.code} = original.program) &&
+    decide (optimizedIR.program.code = [⟨.x, [], [0]⟩, ⟨.x, [], [1]⟩])) "cancel only matching X pairs"
+  let qir ← run #["to-qir", "-"] (some optimized.stdout)
+  expect (qir.exitCode == 0 && (← getOk (qirToIR qir.stdout)) == optimized.stdout) "optimized QIR round trip"
+
+  IO.FS.withTempDir fun dir => do
+    let input := dir / "input.llq"
+    let output := dir / "output.llq"
+    IO.FS.writeFile input imported.stdout
+    let verified ← run #["verify", input.toString] none
+    expect (verified.exitCode == 0) verified.stderr
+    let result ← run #["opt", input.toString, "--passes=cancel-x", "-o", output.toString] none
+    expect (result.exitCode == 0 && result.stdout.isEmpty &&
+      (← IO.FS.readFile output) == optimized.stdout) "optimized file output"
+
+  for (source, diagnostic) in [
+      (qasm, "-:1: error: expected llq 1"),
+      ("# comment\r\n\r\nllq 1\r\n\r\ngate x missing\r\n", "-:5: error: unknown wire"),
+      ("llq 1\nqubit q\ngate x q\ngate h q\n\nmeasure missing\n", "-:6: error: unknown measurement"),
+      ("llq 1\n# comment\n\nwrong statement\n", "-:4: error: invalid statement"),
+      ("llq 1\ntheory T\nqubit q\n# comment\ngate h q\n", "-:5: error: unproved requirement for h") ] do
+    for command in ["verify", "opt"] do
+      let result ← run #[command, "-"] (some source)
+      expect (result.exitCode == 1 && result.stdout.isEmpty && result.stderr.contains diagnostic) result.stderr
+  let unknown ← run #["opt", "--passes=cancel-x,missing", "-"] (some imported.stdout)
+  expect (unknown.exitCode == 2 && unknown.stdout.isEmpty &&
+    unknown.stderr.contains "unknown pass 'missing'") "unknown pass diagnostic"
+  let symbolic := "llq 1\nangle t\nqubit q\ngate rz t q\nmeasure q\n"
+  let result ← run #["opt", "--passes=cancel-x", "-"] (some symbolic)
+  expect (result.exitCode == 0 && result.stdout == symbolic) "symbolic angles survive optimization"
+  let long := "llq 1\nqubit q\n" ++ String.join (List.replicate 32768 "gate x q\n") ++ "measure q\n"
+  let result ← run #["opt", "--passes=cancel-x", "--verify-each", "-"] (some long)
+  expect (result.exitCode == 0 && result.stdout == "llq 1\nqubit q\nmeasure q\n") "large gate stream"
 
 def main : IO Unit := do
   testPrograms
@@ -418,6 +466,6 @@ def main : IO Unit := do
   testLegacyIR
   testIR
   testIRPeriods
-  testPortableU3
   testIRAdapters
+  testOptimizerCLI
   IO.println "All LLVQM tests passed."

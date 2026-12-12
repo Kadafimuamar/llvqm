@@ -10,7 +10,7 @@ inductive Event where
   | init
   | stmt (s : Statement)
   | readBit (ssa : String) (r : Nat) (qis : Bool)
-  | group (count : Nat) (label : Option String)
+  | group (isTuple : Bool) (count : Nat) (label : Option String)
   | recordBit (r : Nat) (label : Option String)
   deriving Inhabited
 
@@ -113,7 +113,8 @@ private def invocation : Parser Event := do
     | "__quantum__rt__initialize" => (tok "ptr" <|> tok "i8*") *> tok "null" *> pure Event.init
     | "__quantum__rt__result_record_output" => Event.recordBit <$> (pointer "%Result*" <* tok ",") <*> outputLabel
     | "__quantum__rt__array_record_output" | "__quantum__rt__tuple_record_output" =>
-      Event.group <$> (tok "i64" *> nat <* tok ",") <*> outputLabel
+      Event.group (name == "__quantum__rt__tuple_record_output") <$>
+        (tok "i64" *> nat <* tok ",") <*> outputLabel
     | _ => do
       unless name.startsWith "__quantum__qis__" do fail s!"unsupported function '{name}'"
       Event.stmt <$> qisCall (name.drop "__quantum__qis__".length).copy
@@ -228,7 +229,7 @@ private def recover (entry : String) (table : Blocks) (metadata : Metadata)
         unless e matches .group .. | .recordBit .. do throw "instruction after output recording"
       if mode == .strict then
         match e with
-        | .group _ label | .recordBit _ label =>
+        | .group _ _ label | .recordBit _ label =>
           let some name := label | throw "output label cannot be null"
           let some data := metadata.strings[name]? | throw s!"invalid output label @{name}"
           if labels.contains data then throw s!"duplicate output label @{name}"
@@ -236,16 +237,22 @@ private def recover (entry : String) (table : Blocks) (metadata : Metadata)
         | _ => pure ()
       match e with
       | .init =>
+        if mode == .strict then metadata.checkRuntime "initialize" "void" ["ptr"]
         if initialized || next != entry || !body.isEmpty then throw "initialization must occur once at entry"
         initialized := true
       | .stmt stmt => body := body.push stmt
       | .readBit id r qis =>
-        if mode == .strict && qis then metadata.checkRead
+        if mode == .strict then
+          if qis then metadata.checkRead else metadata.checkRuntime "read_result" "i1" ["ptr"]
         test := some (id, r)
-      | .group n _ =>
+      | .group isTuple n _ =>
+        if mode == .strict then
+          let name := if isTuple then "tuple_record_output" else "array_record_output"
+          metadata.checkRuntime name "void" ["i64", "ptr"]
         recording := true
         pending := (pending - 1) + n
       | .recordBit r _ =>
+        if mode == .strict then metadata.checkRuntime "result_record_output" "void" ["ptr", "ptr"]
         recording := true
         pending := pending - 1
         recorded := recorded.push r

@@ -7,13 +7,10 @@ measurement results. You can check the circuit before choosing a coefficient
 ring or assigning numerical values to its angles.
 
 ```text
-                  LLVQM IR (.llq)
-                         ⇅
-                  IR.Module ─────→ exact matrices and readout weights
-                         ⇅
-OpenQASM 3  ⇄  machine program  ⇄  QIR (.ll)
-                         ↓
-               simulator or Qiskit
+QIR (.ll)         ⇄ ┐
+OpenQASM 3 (.qasm) ⇄ ┼─ LLVQM IR (.llq) ──→ exact matrices and readout weights
+Qiskit (.qpy)     ⇄ ┘          │
+                               └──→ numerical machine and simulator
 ```
 
 For example, [bell.llq](examples/bell.llq) specifies the H coefficient by
@@ -41,9 +38,9 @@ uses exact expressions such as `2*theta/3` and `pi/4`.
 ## Build and run
 
 Use Lean 4.36.0 as pinned in `lean-toolchain`. The exact semantics use
-Mathlib v4.36.0. The transpiler and numerical backend import only Lean's
-standard library. For a fresh checkout, fetch the precompiled Mathlib
-dependencies before building.
+Mathlib v4.36.0. The Lean transpiler and numerical backend import only Lean's
+standard library. QPY input and output also use the Qiskit Python SDK.
+For a fresh checkout, fetch the precompiled Mathlib dependencies before building.
 
 ```sh
 lake exe cache get Mathlib.Analysis.InnerProductSpace.PiL2 Mathlib.LinearAlgebra.Matrix.PosDef \
@@ -59,19 +56,40 @@ lake build
 lake test
 
 lake exe llvqm inspect-ir examples/bell.llq
+lake exe llvqm verify examples/bell.llq
+lake exe llvqm opt --passes=cancel-x --verify-each examples/bell.llq -o /tmp/optimized.llq
 lake exe llvqm to-qir examples/bell.llq -o /tmp/bell.ll
 lake exe llvqm to-ir /tmp/bell.ll
-lake exe llvqm to-ir examples/bell.qasm
+lake exe llvqm to-ir examples/bell.qasm -o /tmp/imported.llq
 lake exe llvqm to-qasm --bind theta=pi/2 examples/rotations.llq
-lake exe llvqm to-qiskit examples/bell.llq -o /tmp/bell.json
-lake exe llvqm inspect-qasm examples/feedback.qasm
-lake exe llvqm inspect-qir examples/bell.ll
+lake exe llvqm to-qiskit /tmp/imported.llq -o /tmp/bell.qpy
+lake exe llvqm to-ir /tmp/bell.qpy
+lake exe llvqm to-qasm /tmp/bell.qpy
 ```
 
-Use `-` for standard input and `-o PATH` to save the output. Use
-`--from ir`, `--from qasm` or `--from qir` before the input to select the
-source format explicitly. `inspect-llq` remains an alias for `inspect-ir`.
-Failed conversions report a diagnostic on standard error and exit nonzero.
+Each `to-*` command reads `.llq`, `.ll`, `.qasm` or `.qpy` according to
+the file extension. It imports the input into checked LLQ before emitting
+the requested format. For example, `llvqm to-qir examples/bell.qasm`
+performs both steps in memory. Use `to-ir` (alias `to-llq`) to save the
+intermediate file.
+
+Use `-` for standard input and `-o PATH` to write a file. Select the input
+format explicitly with `--from ir|qir|qasm|qiskit`. Standard input defaults
+to LLQ. `inspect-ir`, `inspect-llq`, `inspect-qasm` and `inspect-qir`
+report the checked IR. Failed conversions report a diagnostic on standard
+error and exit nonzero.
+
+`verify` checks an LLQ file or standard input and exits silently on success.
+`opt` reads LLQ and emits checked LLQ. Use `opt --print-passes` to list the
+standard passes, and `--passes=NAME,NAME` to run them in order. See the
+[optimizer options and benchmark procedure](docs/IR.md#verification-and-optimization).
+
+Install Qiskit 2.6.3 or a later stable release in the Python environment used
+for QPY. The adapter checks the installed version before loading the SDK.
+The CLI uses `python3` on PATH by default. Set `LLVQM_PYTHON` to select a
+different interpreter, such as the Python executable in a virtual
+environment. Python runs in isolated mode and loads dependencies from the
+selected interpreter's environment.
 
 With LLVM tools on your path, the following pipeline checks an IR file,
 emits QIR, passes it through LLVM bitcode and imports it back into IR.
@@ -87,13 +105,14 @@ emits QIR, passes it through LLVM bitcode and imports it back into IR.
 `to-ir` on a `.llq` file writes a checked canonical form, preserving its
 theory and exact angles. The [lowering pass](LLVQM/Lowering.lean) selects
 the standard complex model for supported theories and converts bound angles
-to binary64 radians for execution. Import from QIR or OpenQASM recovers
+to binary64 radians for execution. Import from QIR, OpenQASM or Qiskit recovers
 the exact dyadic values already stored by those front ends. Original symbols,
 equations and expressions such as `pi/4` cannot be recovered from a double.
 
-The machine also handles reset, barriers and feedback. For these, use the
-direct QIR ↔ OpenQASM path. The [adapter rules](docs/IR.md#machine-adapters)
-describe which programs can be imported and how incompatible inputs fail.
+Transpilation covers unitary gates with terminal readout. It rejects reset,
+barriers, feedback, mid-circuit measurements and readout that drops or repeats
+measurements. The machine can execute those operations when built from a
+checked machine program. [Adapter rules](docs/IR.md#machine-adapters)
 
 ## Lean API
 
@@ -125,15 +144,10 @@ def shot (draw : Float) : Except String (List Bool) := do
 | Task | Functions in `LLVQM` |
 | --- | --- |
 | Check and emit LLVQM IR | `fromIR`, `toIR`, `IR.Program.validate` |
-| Compile a checked IR module | `IR.Module.lower`, `IR.Module.toQIR`, `IR.Module.toOpenQASM` |
-| Import a representable program | `Program.toIR`, `QIR.Module.toIR`, `OpenQASM.Program.toIR` |
+| Compile a checked IR module | `IR.Module.lower`, `IR.Module.toQIR`, `IR.Module.toOpenQASM`, `Qiskit.writeIR` |
+| Import into checked IR | `Program.toIR`, `QIR.readIR`, `OpenQASM.readIR`, `Qiskit.readIR` |
 | Translate IR text | `irToQIR`, `irToOpenQASM`, `qirToIR`, `openQASMToIR` |
 | Parse and print syntax trees | `OpenQASM.parse`, `OpenQASM.Program.render`, `QIR.parse`, `QIR.Module.render` |
-| Translate syntax trees | `OpenQASM.Program.toQIR`, `QIR.Module.toOpenQASM` |
-| Lower text to a checked machine program | `fromOpenQASM`, `fromQIR` |
-| Emit text from a checked machine program | `toOpenQASM`, `toQIR` |
-| Emit an OpenQASM tree and separate readout indices | `OpenQASM.encodeWithReadout` |
-| Translate text directly | `openQASMToQIR`, `qirToOpenQASM` |
 
 ## Machine and correctness
 
@@ -161,10 +175,9 @@ Increasing it by one doubles the amplitude storage. Transpilation does
 not allocate a state vector.
 
 Lean proves [`QIR.lower_encode`](LLVQM/QIR/Basic.lean) for every checked program.
-It also proves [`OpenQASM.Program.lower_toQIR`](LLVQM.lean), which states that
-compiling an OpenQASM syntax tree through QIR and lowering directly give
-the same machine program or error. These proofs concern the structured
-representations. [Tests.lean](Tests.lean) checks the text codecs, reverse
+[`IR.Module.lower_toQIR`](LLVQM.lean) shows that compiling LLQ through QIR
+and lowering the result gives the same checked machine program as lowering
+LLQ itself. These proofs concern the structured representations. [Tests.lean](Tests.lean) checks the text codecs, reverse
 translation, numerical execution, and rejection of unsupported programs.
 
 ## Exact quantum semantics
@@ -239,7 +252,7 @@ certificates after `lake build`, run
 
 ### OpenQASM 3
 
-The [reader and writer](LLVQM/OpenQASM/Text.lean) accept an optional
+The [reader](LLVQM/OpenQASM/Text.lean) accepts an optional
 `OPENQASM 3;`, `3.0`, or `3.1` header, comments, and an optional
 `include "stdgates.inc";`. Standard gate names are always available.
 The writer emits OpenQASM 3.0.
@@ -254,75 +267,57 @@ The writer emits OpenQASM 3.0.
   `1/2*pi` is zero and `1.0/2*pi` is π/2. Mixed arithmetic and the final
   conversion to radians use binary64.
 - Register or scalar measurement by assignment, bit declaration initializer,
-  arrow syntax, or discarded result. Reset and barrier are supported.
-- A single-bit `if` with optional `else`, negation, and comparisons with
-  0, 1, false, or true. Each arm may contain gates, resets, and barriers.
-  See [feedback.qasm](examples/feedback.qasm).
+  or arrow syntax. Each measured wire becomes one result in the LLQ readout.
 
 [Lowering](LLVQM/OpenQASM/Basic.lean) flattens registers in declaration order.
 Explicit `output bit` declarations select results. In their absence, the
-default is the last value written to each named measurement slot in address
-order. Discarded measurements use scratch slots. The writer packs written
-slots in address order and updates branch references and output indices.
-This can change internal slot numbers and spare capacity. Public results
-keep their order and multiplicity. The writer normally uses terminal copies
-for reordered, repeated or selected results. If those copies exceed the
-expansion budget, it measures singly returned results directly into the
-output register and copies only repeated results.
-It uses the LLVQM-specific `pragma llvqm no_outputs` when measurements exist
-but none are returned. Other tools may ignore that pragma. The directive
-occupies one line. Additional text in its payload is rejected.
+default is all declared classical bits in address order. LLQ import requires
+every public bit to have a terminal measurement, so an unwritten implicit
+output bit is an error. Each terminal measurement must correspond to exactly
+one public result. The writer emits one classical register with one slot per
+measurement, in public result order.
 
-Lowering has a cumulative budget of 100,000 expansion units. Gates,
-measurements, resets and branches each cost one unit per expanded instruction.
-Both arms count. A barrier costs one plus its wire count. Each declared
-output bit and each copied output bit costs one unit. Sparse references to
-large registers remain possible. Use `ast.lowerWithLimit budget` to set the
-limit explicitly after `OpenQASM.parse`. The QIR converter checks the emitted
-program against the same budget. If it still exceeds the limit, `to-qasm`
-returns an error. Lean clients can use `QIR.Module.toOpenQASMWithLimit`
-to choose a different budget.
+The reader accounts for the global-phase conventions of OpenQASM `U` and
+`stdgates.inc`'s `u2` and `u3`. The writer expresses LLQ `U` and `u3` as
+phase gates and a Y rotation, with any global phase emitted explicitly.
 
-User-defined gates, gate modifiers, runtime arithmetic, loops, nested
-conditions, general assignments, timing, and calibration are outside this
-subset. Names, comments, and symbolic angle expressions are not preserved.
+The reader has a cumulative budget of 100,000 expansion units. Gates and
+measurements each cost one unit per expanded instruction, including
+generated phase instructions. Each declared
+output bit and each copied output bit costs one unit. LLQ import also caps
+the combined number of qubits and instructions. Its OpenQASM backend checks
+the emitted program against the reader's budget.
 
-#### Reading projected results with Qiskit
+User-defined gates, gate modifiers, runtime arithmetic, loops, general
+assignments, timing, and calibration are outside this subset. LLQ imports
+use generated names and numerical gate angles.
 
-The pinned Qiskit importer cannot load explicit output copies or the custom
-pragma. For such circuits, use `llvqm to-qiskit INPUT.ll`. Its JSON contains
-the QASM with compact classical memory and the zero-based indices of the
-public bits in QIR recording order. This preserves omitted, repeated and
-reordered results. A Qiskit counts key starts with the highest index.
+### Qiskit
 
-The pinned importer treats `u3` as `U`. The `to-qiskit` path therefore
-emits `U(θ,φ,λ)` with explicit `gphase` operations totaling −(θ+φ+λ)/2,
-including inside conditional branches. Use this path for Qiskit input
-from both `.llq` and `.ll`. The ordinary `to-qasm` path retains the
-OpenQASM `u3` spelling.
+`to-qiskit` writes a native QPY file containing one `QuantumCircuit`.
+`to-ir` reads a QPY file with one circuit and bound parameters. Qiskit
+classical bits are interpreted in increasing flat index order. Each must
+have one terminal measurement. Qiskit count strings print the highest index
+first. The adapter supports native gates corresponding to the LLQ gate
+vocabulary, with closed controls. It preserves global phase, including the
+phase adjustment between LLQ `u3` and Qiskit's `UGate`.
+[IBM QPY documentation](https://quantum.cloud.ibm.com/docs/en/api/qiskit/qpy)
 
 ```python
-import json
-from pathlib import Path
-from qiskit import qasm3
+from qiskit import qpy
 
-bundle = json.loads(Path("/tmp/bell.json").read_text())
-circuit = qasm3.loads(bundle["qasm"])
-
-def public_bits(key):
-    return "".join(key[-1 - i] for i in bundle["outputs"])
+with open("/tmp/bell.qpy", "rb") as file:
+    circuit, = qpy.load(file)
 ```
-
-Sum counts of keys with the same public bits. The mapping only handles
-classical result layout. The backend must support the gates and control flow.
 
 ### QIR
 
 The [writer](LLVQM/QIR/Printer.lean) emits QIR 2.0 with one entry point,
 opaque pointers, static allocation, module flags, and a labeled output array.
 It selects the [Base Profile](https://github.com/qir-alliance/qir-spec/blob/main/specification/profiles/Base_Profile.md)
-for circuits with terminal, non-repeated qubit measurements and no reset or
-feedback. Otherwise it uses the [Adaptive Profile](https://github.com/qir-alliance/qir-spec/blob/main/specification/profiles/Adaptive_Profile.md).
+for compiler output. The lower-level QIR model also represents the
+[Adaptive Profile](https://github.com/qir-alliance/qir-spec/blob/main/specification/profiles/Adaptive_Profile.md).
+An adaptive input must still fit LLQ to be transpiled.
 
 The target must provide the selected quantum instruction set. A gate maps to
 `__quantum__qis__<name>__body` with doubles before pointers. The exceptions
@@ -344,16 +339,17 @@ The default reader checks the supported static QIR 2.0 subset, including
 referenced module flags, exact entry attributes, initialization in the entry
 block, the four Base Profile blocks and unique non-null output labels.
 It checks the declarations of called QIS functions, including calls in
-both branch arms. It checks return and parameter types, inline attributes
-and referenced attribute groups. The `mz` result pointer must be `writeonly`
+both branch arms, and the declarations of called runtime functions. It
+checks return and parameter types and referenced attribute groups, as well
+as QIS attributes. The `mz` result pointer must be `writeonly`
 and the function must be marked `"irreversible"`. The reader rejects that
 marker on unitary gates, barriers and result reads. Additional module flags
 may use Warning (2), Append (5), AppendUnique (6) or Max (7). The append
 behaviors require metadata nodes.
 
 For the older `EntryPoint`, `requiredQubits`,
-`requiredResults` spelling, opt in with `llvqm to-qasm --legacy-qir INPUT.ll`
-or `fromQIR source .legacy`. Legacy input can omit initialization, module
+`requiredResults` spelling, opt in with `llvqm to-ir --legacy-qir INPUT.ll`
+or `QIR.readIR source .legacy`. Legacy input can omit initialization, module
 flags and measurement declarations and may use null labels. The default
 reader never retries a failed validation in legacy mode.
 

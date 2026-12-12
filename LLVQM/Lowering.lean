@@ -98,31 +98,34 @@ end LLVQM.IR
 
 namespace LLVQM
 
-/-- Import the representable terminal-readout fragment. The source may use
-    sparse result numbering. Each measured bit must be recorded once in
-    measurement order. Bound materialization of potentially sparse qubits. -/
+/-- Import the terminal-readout fragment in public result order. Measurements
+    on distinct wires commute, so their order may follow the output slots.
+    Bound materialization of potentially sparse qubits. -/
 def Program.toIR (p : Program) (limit := 100000) : Except String IR.Module := do
   let c := p.circuit
   if c.qubits + c.code.length > limit then throw "LLVQM IR expansion limit exceeded"
   let mut gates := #[]
-  let mut outputs := #[]
-  let mut slots := #[]
+  let mut measured : Std.TreeMap Nat Nat := {}
   for inst in c.code do
     match inst with
     | .op (.gate g args qs) =>
-      unless outputs.isEmpty do throw "LLVQM IR 1 requires terminal measurements"
+      unless measured.isEmpty do throw "LLVQM IR 1 requires terminal measurements"
       gates := gates.push (IR.Call.ofMachine g args qs)
     | .measure q r =>
-      outputs := outputs.push q
-      slots := slots.push r
+      if measured.contains r then throw "LLVQM IR 1 requires distinct measurement slots"
+      measured := measured.insert r q
     | .branch .. => throw "LLVQM IR 1 cannot express feedback"
     | .op (.reset _) => throw "LLVQM IR 1 cannot express reset"
     | .op (.barrier _) => throw "LLVQM IR 1 cannot express a barrier"
-  unless slots.toList == c.outputs && (Std.TreeSet.ofList c.outputs).size == slots.size do
-    throw "LLVQM IR 1 requires each measurement to be recorded once in measurement order"
+  unless c.outputs.length == measured.size &&
+      (Std.TreeSet.ofList c.outputs).size == measured.size do
+    throw "LLVQM IR 1 requires each measurement to be recorded exactly once"
+  let outputs ← c.outputs.mapM fun r => do
+    let some q := measured[r]? | throw "LLVQM IR 1 requires every output to refer to a measurement"
+    return q
   let program : IR.Program :=
     { qubits := (List.range c.qubits).map fun i => s!"q{i}"
-      code := gates.toList, outputs := outputs.toList }
+      code := gates.toList, outputs }
   program.validate
 
 end LLVQM

@@ -55,7 +55,7 @@ theorem rotated_eq : rotated = prepared := by
       rotated_column, rotated_column]
 
 def xProgram : Program :=
-  ⟨⟨2, 2, [.op (.gate .h [] [0]), .op (.gate .cx [] [0, 1]), .op (.barrier [0, 1]),
+  ⟨⟨2, 2, [.op (.gate .h [] [0]), .op (.gate .cx [] [0, 1]),
     .op (.gate .h [] [0]), .op (.gate .h [] [1]), .measure 0 0, .measure 1 1], [0, 1]⟩,
     by rfl⟩
 
@@ -67,21 +67,28 @@ theorem x_probability (a b : Bool) :
     [path false false, path false true, path true false, path true true] [a, b] = _
   cases a <;> cases b <;> simp [readout, path, initial, Path.observe, rotated_eq, joint]
 
-set_option maxRecDepth 6500
-set_option maxHeartbeats 800000
+set_option maxRecDepth 8000
+set_option maxHeartbeats 2000000
+set_option cbv.maxSteps 550000
 
-/-- A witness ties the literal source text to a specific OpenQASM AST,
-its checked LLVQM lowering, and the claimed distribution on two output bits. -/
+private def bellIR (extra : List IR.Call) : IR.Program :=
+  { qubits := ["q0", "q1"], code := [⟨.h, [], [0]⟩, ⟨.cx, [], [0, 1]⟩] ++ extra,
+    outputs := [0, 1] }
+
+/-- The certified circuit imports into LLQ, emits the literal OpenQASM
+    source, and has the claimed distribution on two output bits. -/
 def Certified (source : String) : Prop :=
-  ∃ p : Program, toOpenQASM p = source ∧ (OpenQASM.encode p).lower = .ok p ∧
+  ∃ (m : IR.Module) (p : Program), (OpenQASM.Program.render <$> m.toOpenQASM) = .ok source ∧
+    m.lower = .ok p ∧
     p.circuit.outputs.length = 2 ∧
     ∀ a b : Bool, probability p [a,b] = if a = b then 1/2 else 0
 
 theorem zz_verified : Certified (include_str "zz.qasm") :=
-  ⟨program, by rfl, by cbv, by rfl, program_probability⟩
+  ⟨⟨bellIR [], by cbv⟩, program, by cbv, by rfl, by rfl, program_probability⟩
 
 theorem xx_verified : Certified (include_str "xx.qasm") :=
-  ⟨xProgram, by rfl, by cbv, by rfl, x_probability⟩
+  ⟨⟨bellIR [⟨.h, [], [0]⟩, ⟨.h, [], [1]⟩], by cbv⟩,
+    xProgram, by cbv, by rfl, by rfl, x_probability⟩
 
 -- Inspect transitive dependencies too, including imported declarations.
 run_cmd do

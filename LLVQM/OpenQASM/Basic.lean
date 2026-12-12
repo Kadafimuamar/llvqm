@@ -1,4 +1,4 @@
-import LLVQM.Machine
+import LLVQM.Lowering
 
 namespace LLVQM.OpenQASM
 
@@ -41,6 +41,7 @@ private structure Env where
   names : Std.TreeMap String Binding := {}
   qubits : Nat := 0
   results : Nat := 0
+  namedBits : Nat := 0
   outputs : Array Nat := #[]
 
 /-- Charge before materializing registers. Both arms, barrier operands and
@@ -62,7 +63,7 @@ private def Env.declare (env : Env) (kind : Kind) (name : String) (size : Option
   let names := env.names.insert name ⟨kind, base, size⟩
   match kind with
   | .qubit => return { env with names, qubits := base + n }
-  | .bit => return { env with names, results := base + n }
+  | .bit => return { env with names, results := base + n, namedBits := env.namedBits + n }
   | .output =>
     reserve n
     let outputs := env.outputs ++ (Array.range n).map (base + ·)
@@ -94,7 +95,6 @@ private def resolveGate (name : String) (args : List Float) : Except String (Gat
   | "CX" => return (.cx, args)
   | "phase" | "u1" => return (.p, args)
   | "cphase" => return (.cp, args)
-  -- The legacy u3 differs from U by a parameter-dependent global phase.
   | "u2" => return (.u3, 1.5707963267948966 :: args)
   | _ =>
     let some g := Gate.all.find? (·.name == name) | throw s!"unsupported gate '{name}'"
@@ -118,9 +118,17 @@ private def Env.expand (env : Env) (act : Action) : Expansion (List Operation) :
     let widths := ops.filterMap (·.width)
     let n := widths.headD 1
     unless widths.all (· == n) do throw s!"incompatible register widths for {name}"
-    reserve n
-    return (List.range n).map fun i =>
-      .gate g angles (ops.map fun o => if o.width.isSome then o.base + i else o.base)
+    -- OpenQASM U includes exp(iθ/2). stdgates u3 (and u2 via u3)
+    -- adds exp(-i(θ+φ+λ)/2). LLQ U uses the zero-phase convention.
+    let (gate, offsets) := match g, angles with
+      | .u, [theta, _, _] => (Gate.u, [theta / 2])
+      | .u3, [_, phi, lam] => (Gate.u, [-phi / 2, -lam / 2])
+      | _, _ => (g, [])
+    let phases := (offsets.filter (· != 0)).map fun a => Operation.gate .gphase [a] []
+    reserve (n * (phases.length + 1))
+    return (List.range n).flatMap fun i =>
+      let wires := ops.map fun (o : Operand) => if o.width.isSome then o.base + i else o.base
+      phases ++ [Operation.gate gate angles wires]
 
 private def Env.arm (env : Env) (acts : List Action) : Expansion (List Operation) := do
   return (← acts.mapM env.expand).flatten
@@ -177,11 +185,15 @@ private def Program.expand (p : Program) : Expansion LLVQM.Program := do
     | .noOutputs => suppress := true
   if suppress && !env.outputs.isEmpty then throw "conflicting output declarations"
   let body := code.toList
-  let outputs := if suppress then [] else if env.outputs.isEmpty then
-      (writtenResults body).filter (!scratch.contains ·)
-    else env.outputs.toList.map fun r => projection.getD r r
-  -- Drop trailing, copy-only aliases. Otherwise each QIR -> OpenQASM -> QIR
-  -- conversion would allocate another register for the output projection.
+  let outputs ←
+    if suppress then pure []
+    else if env.outputs.isEmpty then do
+      let written := (writtenResults body).filter (!scratch.contains ·)
+      unless written.length == env.namedBits do
+        throw "LLVQM IR 1 requires a measurement for every implicit OpenQASM output bit"
+      pure written
+    else pure (env.outputs.toList.map fun r => projection.getD r r)
+  -- Drop trailing, copy-only aliases from the machine result storage.
   let mut results := env.results
   if !projection.isEmpty then
     let written := Std.TreeSet.ofList (writtenResults body)
@@ -201,106 +213,38 @@ def Program.lower (p : Program) : Except String LLVQM.Program :=
 private def wire (i : Nat) : Ref := ⟨"q", some i⟩
 private def slot (i : Nat) : Ref := ⟨"c", some i⟩
 
-def encodeAction : Operation → Action
-  | .gate g args qs => .gate g.name args (qs.map wire)
-  | .reset q => .reset (wire q)
-  | .barrier qs => .barrier (qs.map wire)
+private def encodeGate (g : Gate) (angles : List Float) (qs : List Ref) : Statement :=
+  .action (.gate g.name angles qs)
 
-def encodeStmt : Instruction → Statement
-  | .op op => .action (encodeAction op)
-  | .measure q r => .measure (wire q) (some (slot r))
-  | .branch r yes no => .branch (slot r) (yes.map encodeAction) (no.map encodeAction)
-
-/-- Remove never-written holes without enumerating the original address space.
-Validation guarantees that every branch and output refers to a written slot. -/
-private def pack (c : Circuit) (written : List Nat) : Circuit := Id.run do
-  if written.length == c.results then return c
-  let indices := Std.TreeMap.ofList (written.mapIdx fun i r => (r, i))
-  let index := fun r => indices[r]!
-  let code := c.code.map fun
-    | .measure q r => Instruction.measure q (index r)
-    | .branch r yes no => .branch (index r) yes no
-    | .op op => .op op
-  return { c with results := written.length, code, outputs := c.outputs.map index }
-
-private def encodeCircuit (c : Circuit) (project : Bool) : Program := Id.run do
-  let mut decls : Array Statement := #[]
-  if c.qubits > 0 then decls := decls.push (.declare .qubit "q" (some c.qubits))
-  if c.results > 0 then decls := decls.push (.declare .bit "c" (some c.results))
-  let mut copies := []
-  if project then
-    if c.outputs.isEmpty then
-      decls := decls.push .noOutputs
-    else
-      decls := decls.push (.declare .output "out" (some c.outputs.length))
-      copies := c.outputs.mapIdx fun i r => Statement.copyOut ⟨"out", some i⟩ (slot r)
-  return ⟨decls.toList ++ c.code.map encodeStmt ++ copies⟩
-
-/-- If copying every public slot would exhaust the lowering budget, route
-    singly-used destinations directly into the output register. Repeated
-    results still need a local slot and one copy per occurrence. -/
-private def directReadout (c : Circuit) : Program := Id.run do
-  let mut unique : Std.TreeMap Nat Nat := {}
-  let mut repeated : Std.TreeSet Nat := {}
-  for r in c.outputs, i in [:c.outputs.length] do
-    if unique.contains r then repeated := repeated.insert r
-    else unique := unique.insert r i
-  for r in repeated do unique := unique.erase r
-  -- c has already been packed, so this range is bounded by the code size.
-  let localSlots := (List.range c.results).filter (!unique.contains ·)
-  let indices := Std.TreeMap.ofList (localSlots.mapIdx fun i r => (r,i))
-  let out := fun i => Ref.mk "out" (some i)
-  let dest := fun r => match unique[r]? with
-    | some i => out i
-    | none => slot indices[r]!
-  let mut statements := #[]
-  if c.qubits > 0 then statements := statements.push (.declare .qubit "q" (some c.qubits))
-  if !localSlots.isEmpty then
-    statements := statements.push (.declare .bit "c" (some localSlots.length))
-  statements := statements.push (.declare .output "out" (some c.outputs.length))
-  for inst in c.code do
-    statements := statements.push (match inst with
-      | .measure q r => .measure (wire q) (some (dest r))
-      | .branch r yes no => .branch (dest r) (yes.map encodeAction) (no.map encodeAction)
-      | .op op => .action (encodeAction op))
-  for r in c.outputs, i in [:c.outputs.length] do
-    if repeated.contains r then statements := statements.push (.copyOut (out i) (dest r))
-  return ⟨statements.toList⟩
-
-/-- A register with implicit readout must have exactly the public width.
-Explicit copies preserve arbitrary selections, repetitions and permutations. -/
-def encodeForLimit (p : LLVQM.Program) (limit : Nat) : Program :=
-  let c := p.circuit
-  let written := writtenResults c.code
-  let packed := pack c written
-  if c.outputs == written then encodeCircuit packed false
-  else if c.outputs.isEmpty then encodeCircuit packed true
-  else
-    let projected := encodeCircuit packed true
-    match projected.lowerWithLimit limit with
-    | .ok _ => projected
-    | .error _ => directReadout packed
-
-def encode (p : LLVQM.Program) : Program := encodeForLimit p defaultExpansionLimit
-
-/-- The Qiskit importer treats u3 as U. Make the extra phase in LLVQM's
-    u3 explicit. Splitting the three half-angles avoids overflowing their sum. -/
-private def portableOps : Operation → List Operation
-  | .gate .u3 args qs =>
-    let phases := args.filterMap fun a =>
-      if a == 0 then none else some (Operation.gate .gphase [-a / 2] [])
-    phases ++ [.gate .u args qs]
-  | op => [op]
-
-private def portableCode : Instruction → List Instruction
-  | .op op => (portableOps op).map .op
-  | .branch r yes no => [.branch r (yes.flatMap portableOps) (no.flatMap portableOps)]
-  | i => [i]
-
-/-- For importers without output declarations, use compact memory and the
-    returned readout indices. Keep phase corrections inside their branch. -/
-def encodeWithReadout (p : LLVQM.Program) : Program × List Nat :=
-  let c := pack p.circuit (writtenResults p.circuit.code)
-  (encodeCircuit { c with code := c.code.flatMap portableCode } false, c.outputs)
+private def encodeStmt : Instruction → Except String (List Statement)
+  | .op (.gate g args qs) =>
+    let refs := qs.map wire
+    match g, args with
+    | .u, [theta, phi, lam] | .u3, [theta, phi, lam] =>
+      -- In application order, P(λ), Ry(θ), P(φ) implements LLQ U.
+      let phases := if g == .u3 then
+          (args.filter (· != 0)).map fun a => encodeGate .gphase [-a / 2] []
+        else []
+      .ok (phases ++ [encodeGate .p [lam] refs, encodeGate .ry [theta] refs,
+                      encodeGate .p [phi] refs])
+    | _, _ => .ok [encodeGate g args refs]
+  | .measure q r => .ok [.measure (wire q) (some (slot r))]
+  | _ => .error "unexpected instruction in LLQ lowering"
 
 end LLVQM.OpenQASM
+
+namespace LLVQM.IR
+
+/-- Emit the canonical registers for a checked LLQ module. Lowering assigns
+    every terminal measurement a result slot in public readout order. -/
+def Module.toOpenQASM (m : Module) (bindings : Bindings := []) :
+    Except String OpenQASM.Program := do
+  let c := (← m.lower bindings).circuit
+  let qubits := if c.qubits == 0 then [] else [OpenQASM.Statement.declare .qubit "q" (some c.qubits)]
+  let bits := if c.results == 0 then [] else [OpenQASM.Statement.declare .bit "c" (some c.results)]
+  let code ← c.code.mapM OpenQASM.encodeStmt
+  let encoded : OpenQASM.Program := ⟨qubits ++ bits ++ code.flatten⟩
+  discard encoded.lower
+  return encoded
+
+end LLVQM.IR

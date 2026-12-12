@@ -73,24 +73,25 @@ private def parameter : Parser (String × Bool) := do
     fail "conflicting parameter attributes"
   return (ty, mods.contains "writeonly")
 
-private def declaration : Parser (String × QISDecl) := do
+private def declaration (qis : Bool) : Parser (String × String × QISDecl) := do
   tok "declare"
   let result ← ident
-  skipString "@__quantum__qis__"
+  skipString (if qis then "@__quantum__qis__" else "@__quantum__rt__")
   let symbol ← ident
-  unless result == (if symbol == "read_result__body" then "i1" else "void") do
-    fail s!"invalid QIS return type for '{symbol}'"
+  if qis then
+    unless result == (if symbol == "read_result__body" then "i1" else "void") do
+      fail s!"invalid QIS return type for '{symbol}'"
   tok "("
   let args ← if (← peek?) == some ')' then pure [] else do
     let first ← parameter
     pure (first :: (← many (tok "," *> parameter)).toList)
   tok ")"
-  if symbol == "mz__body" && args[1]?.map Prod.snd != some true then
+  if qis && symbol == "mz__body" && args[1]?.map Prod.snd != some true then
     fail "mz result must be writeonly"
   discard (optional (tok "local_unnamed_addr"))
   let groupId ← optional (tok "#" *> nat)
   let inlineAttrs ← attributes <* eof
-  return (symbol, ⟨args.map Prod.fst, groupId, inlineAttrs⟩)
+  return (symbol, result, ⟨args.map Prod.fst, groupId, inlineAttrs⟩)
 
 private def flagRefs : Parser (List Nat) := do
   tok "!llvm.module.flags"
@@ -154,6 +155,7 @@ structure Metadata where
   strings : Std.HashMap String (Array UInt8) := {}
   refs : Option (List Nat) := none
   nodes : Std.HashMap Nat String := {}
+  runtime : Std.HashMap String (String × QISDecl) := {}
 
 def Metadata.add (m : Metadata) (line : String) (mode : ReadMode) : Except String Metadata := do
   if line.startsWith "attributes" then
@@ -161,10 +163,15 @@ def Metadata.add (m : Metadata) (line : String) (mode : ReadMode) : Except Strin
     if m.groups.contains id then throw s!"duplicate attribute group #{id}"
     return {m with groups := m.groups.insert id attrs}
   if line.startsWith "declare" then
-    if mode == .strict && line.contains "@__quantum__qis__" then
-      let (symbol, decl) ← declaration.run line
+    if mode == .legacy then return m
+    if line.contains "@__quantum__qis__" then
+      let (symbol, _, decl) ← (declaration true).run line
       if m.qis.contains symbol then throw s!"duplicate QIS declaration '{symbol}'"
       return {m with qis := m.qis.insert symbol decl}
+    if line.contains "@__quantum__rt__" then
+      let (symbol, result, decl) ← (declaration false).run line
+      if m.runtime.contains symbol then throw s!"duplicate runtime declaration '{symbol}'"
+      return {m with runtime := m.runtime.insert symbol (result, decl)}
     return m
   if line.startsWith "@" then
     if let .ok (name, data) := globalString.run line then
@@ -187,6 +194,13 @@ def Metadata.add (m : Metadata) (line : String) (mode : ReadMode) : Except Strin
 def Metadata.attrs (m : Metadata) (id : Nat) : Except String Attributes := do
   let some attrs := m.groups[id]? | throw s!"missing attributes #{id}"
   return attrs
+
+def Metadata.checkRuntime (m : Metadata) (symbol result : String) (args : List String) :
+    Except String Unit := do
+  let some (actual, d) := m.runtime[symbol]? | throw s!"missing runtime declaration '{symbol}'"
+  unless actual == result && d.args == args do
+    throw s!"runtime declaration does not match call to '{symbol}'"
+  if let some id := d.groupId then discard (m.attrs id)
 
 private def Metadata.checkQIS (m : Metadata) (symbol : String) (angles ptrs : Nat)
     (measurement := false) (allowIrreversible := false) : Except String Unit := do
