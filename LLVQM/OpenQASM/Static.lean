@@ -1,7 +1,8 @@
 import LLVQM.OpenQASM.Basic
+import LLVQM.Number
 
-/-! Compile-time elaboration of OpenQASM's static gate language. The result
-contains only ordinary OpenQASM statements with closed, exact angles. -/
+/-! Compile-time elaboration of OpenQASM's static gate language. Angles use
+exact arithmetic or the binary64 rules selected by the reader. -/
 namespace LLVQM.OpenQASM.Static
 
 structure Scalar where
@@ -26,6 +27,18 @@ def Scalar.combine (op : Char) (a b : Scalar) : Except String Scalar := do
     let quotient := a.rad / b.rad
     return if integer then ⟨quotient.floor, 0, true⟩ else ⟨quotient, a.pi / b.rad, false⟩
 
+private def Scalar.literal (a : Scalar) : Number.Literal :=
+  if a.integer then .integer a.rad.num
+  else .floating (IR.binary64 (a.rad + a.pi * IR.dyadic 3.141592653589793))
+
+private def Scalar.fromLiteral : Number.Literal → Scalar
+  | .integer n => ⟨n, 0, true⟩
+  | .floating x => ⟨IR.dyadic x, 0, false⟩
+
+private def Scalar.asAngle (a : Scalar) (binary : Bool) : Except String Scalar := do
+  if binary then return Scalar.fromLiteral (.floating (← a.literal.checkedFloat))
+  return { a with integer := false }
+
 abbrev Values := Std.TreeMap String Scalar
 
 inductive Expr where
@@ -35,14 +48,19 @@ inductive Expr where
   | binary (op : Char) (lhs rhs : Expr)
   deriving Inhabited
 
-def Expr.eval (values : Values) : Expr → Except String Scalar
-  | .literal a => .ok a
+def Expr.eval (values : Values) (binary : Bool := false) : Expr → Except String Scalar
+  | .literal a => if binary && !a.integer then a.asAngle true else .ok a
   | .variable name =>
     match values[name]? with
     | some value => .ok value
     | none => .error s!"unknown static value '{name}'"
-  | .negate a => Scalar.negate <$> a.eval values
-  | .binary op a b => do Scalar.combine op (← a.eval values) (← b.eval values)
+  | .negate a => Scalar.negate <$> a.eval values binary
+  | .binary op a b => do
+    let left ← a.eval values binary
+    let right ← b.eval values binary
+    if binary then
+      return Scalar.fromLiteral (← left.literal.combine op right.literal)
+    Scalar.combine op left right
 
 def Expr.int (values : Values) (e : Expr) : Except String Int := do
   let value ← e.eval values
@@ -67,7 +85,10 @@ inductive Node where
   | declare (kind : Kind) (name : String) (width : Option Expr) (initial : Option Operand)
   | measure (src : Operand) (dest : Option Operand)
   | copy (dest src : Operand)
+  | reset (target : Operand)
+  | barrier (targets : List Operand)
   | apply (mods : List Modifier) (name : String) (angles : List Expr) (operands : List Operand)
+  | branch (bit : Operand) (onOne onZero : List Node)
   | define (name : String) (params wires : List String) (body : List Node)
   | loop (name : String) (unsigned : Bool) (width : Option Nat) (indices : Indices) (body : List Node)
   | constant (name : String) (unsigned : Bool) (width : Option Nat) (value : Expr)
@@ -210,8 +231,8 @@ private def normalize (name : String) (angles : List IR.Angle) (wires : List Ref
   spend (offsets.length + 1)
   return offsets ++ [⟨if gate == .u3 then .u else gate, angles, wires⟩]
 
-private def Primitive.actions (c : Primitive) : List Statement :=
-  let emit := fun (g : Gate) as qs => Statement.action (.exactGate g.name as qs)
+private def Primitive.actions (c : Primitive) : List Action :=
+  let emit := fun (g : Gate) as qs => Action.exactGate g.name as qs
   match c.gate, c.angles with
   | .u, [theta, phi, lam] =>
     [emit .p [lam] c.wires, emit .ry [theta] c.wires, emit .p [phi] c.wires]
@@ -228,6 +249,7 @@ private structure Scope where
   constants : Values := {}
   wires : Std.TreeMap String (Option Nat) := {}
   gates : Std.TreeMap String Definition := {}
+  binary : Bool := false
 
 private structure Frame where
   values : Values
@@ -252,6 +274,14 @@ private def Operand.address (o : Operand) (values : Values) : Except String Ref 
     if i < 0 then throw s!"negative register index for '{o.name}'"
     return i.toNat
   return ⟨o.name, index⟩
+
+private def resetAction (values : Values) (target : Operand) : Expand Action := do
+  spend 1
+  return .reset (← target.address values)
+
+private def barrierAction (values : Values) (targets : List Operand) : Expand Action := do
+  spend (1 + targets.length)
+  return .barrier (← targets.mapM (fun target => target.address values))
 
 private def checkInt (value : Int) (unsigned : Bool) (width : Option Nat) : Except String Unit := do
   if unsigned && value < 0 then throw "negative uint value"
@@ -318,7 +348,8 @@ private partial def modified (mods : List Modifier) (values : Values) (wires : L
 mutual
 private partial def applyGate (s : Scope) (f : Frame) (mods : List Modifier) (name : String)
     (args : List Expr) (operands : List Operand) : Expand (List Primitive) := do
-  let values ← args.mapM (m := Except String) (Expr.eval f.values)
+  let values ← args.mapM (m := Except String) fun arg => do
+    (← arg.eval f.values s.binary).asAngle s.binary
   let actual ← operands.mapM (m := Except String) (f.operand s)
   let widths := actual.filterMap Prod.snd
   let count := widths.headD 1
@@ -336,7 +367,7 @@ private partial def applyGate (s : Scope) (f : Frame) (mods : List Modifier) (na
           throw s!"wrong number of angles or wires for {name}"
         -- Gate formals are angles, even when the caller supplies an integer.
         let locals := (d.params.zip values).foldl (fun env (name, value) =>
-          env.insert name { value with integer := false }) d.constants
+          env.insert name value) d.constants
         let formals := Std.TreeMap.ofList (d.wires.zip wires)
         bodyCalls s ⟨locals, some formals, d.order⟩ d.body
       else
@@ -364,6 +395,18 @@ private partial def bodyCalls (s : Scope) (initial : Frame) (body : List Node) :
   return result.toList
 end
 
+private def branchArm (s : Scope) (f : Frame) (nodes : List Node) : Expand (List Action) := do
+  let mut actions := #[]
+  for node in nodes do
+    match node with
+    | .apply mods name args operands =>
+      let calls ← applyGate s f mods name args operands
+      actions := actions ++ (calls.flatMap Primitive.actions).toArray
+    | .reset target => actions := actions.push (← resetAction f.values target)
+    | .barrier targets => actions := actions.push (← barrierAction f.values targets)
+    | _ => throw "only gates, reset and barriers are supported inside a branch"
+  return actions.toList
+
 private partial def bodyStatements (s : Scope) (initial : Frame) (body : List Node) :
     Expand (List Statement) := do
   let mut frame := initial
@@ -378,6 +421,10 @@ private partial def bodyStatements (s : Scope) (initial : Frame) (body : List No
     | .copy dest src =>
       spend 1
       stmts := stmts.push (.copyOut (← dest.address frame.values) (← src.address frame.values))
+    | .reset target =>
+      stmts := stmts.push (.action (← resetAction frame.values target))
+    | .barrier targets =>
+      stmts := stmts.push (.action (← barrierAction frame.values targets))
     | .constant name unsigned width value =>
       let i ← value.int frame.values
       checkInt i unsigned width
@@ -389,12 +436,16 @@ private partial def bodyStatements (s : Scope) (initial : Frame) (body : List No
         stmts := stmts ++ (← bodyStatements s f statements).toArray
     | .apply mods name args operands =>
       let calls ← applyGate s frame mods name args operands
-      stmts := stmts ++ (calls.flatMap Primitive.actions).toArray
+      stmts := stmts ++ ((calls.flatMap Primitive.actions).map Statement.action).toArray
+    | .branch bit yes no =>
+      spend 1
+      stmts := stmts.push (.branch (← bit.address frame.values) (← branchArm s frame yes)
+        (← branchArm s frame no))
     | _ => throw "unsupported statement in static loop"
   return stmts.toList
 
-private def expand (nodes : List Node) (stdgates : Bool) : Expand Program := do
-  let mut scope : Scope := {}
+private def expand (nodes : List Node) (stdgates binary : Bool) : Expand Program := do
+  let mut scope : Scope := { binary }
   let mut stmts := #[]
   for node in nodes do
     let frame : Frame := ⟨scope.constants, none, scope.gates.size⟩
@@ -431,7 +482,7 @@ private def expand (nodes : List Node) (stdgates : Bool) : Expand Program := do
       stmts := stmts ++ (← bodyStatements scope frame [node]).toArray
   return ⟨stmts.toList⟩
 
-def elaborate (nodes : List Node) (stdgates := true) : Except String Program :=
-  (expand nodes stdgates).run' defaultExpansionLimit
+def elaborate (nodes : List Node) (stdgates := true) (binary := false) : Except String Program :=
+  (expand nodes stdgates binary).run' defaultExpansionLimit
 
 end LLVQM.OpenQASM.Static

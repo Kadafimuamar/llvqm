@@ -73,6 +73,11 @@ the requested format. For example, `llvqm to-qir examples/bell.qasm`
 performs both steps in memory. Use `to-ir` (alias `to-llq`) to save the
 intermediate file.
 
+QIR and OpenQASM 3.0 circuits with ordered measurements, reset, barriers
+or single-level measurement feedback use [LLQ 3](docs/IR.md#ordered-instructions-in-llq-3).
+`to-qir` and `to-qasm` accept checked LLQ 3. Static imports retain their
+existing LLQ 1 and 2 output rules.
+
 Use `-` for standard input and `-o PATH` to write a file. Select the input
 format explicitly with `--from ir|qir|qasm|qiskit`. Standard input defaults
 to LLQ. `inspect-ir`, `inspect-llq`, `inspect-qasm` and `inspect-qir`
@@ -80,7 +85,7 @@ report the checked IR. Failed conversions report a diagnostic on standard
 error and exit nonzero.
 
 `verify` checks an LLQ file or standard input and exits silently on success.
-`opt` reads LLQ and emits checked LLQ. Use `opt --print-passes` to list the
+`opt` reads and emits checked static LLQ. Use `opt --print-passes` to list the
 standard passes, and `--passes=NAME,NAME` to run them in order. See the
 [optimizer options and benchmark procedure](docs/IR.md#verification-and-optimization).
 
@@ -178,6 +183,7 @@ def shot (draw : Float) : Except String (List Bool) := do
 | Check and emit LLVQM IR | `fromIR`, `toIR`, `IR.Program.validate` |
 | Compile a checked IR module | `IR.Module.lower`, `IR.Module.toQIR`, `IR.Module.toOpenQASM`, `Qiskit.writeIR` |
 | Import into checked IR | `Program.toIR`, `QIR.readIR`, `OpenQASM.readIR`, `Qiskit.readIR` |
+| Work with static and dynamic IR | `readCheckedLLQ`, `QIR.readCheckedIR`, `OpenQASM.readCheckedIR`, `IR.Dynamic.Module` |
 | Translate IR text | `irToQIR`, `irToOpenQASM`, `qirToIR`, `openQASMToIR` |
 | Parse and print syntax trees | `OpenQASM.parse`, `OpenQASM.Program.render`, `QIR.parse`, `QIR.Module.render` |
 
@@ -301,16 +307,19 @@ as a convenience for headerless input. The writer emits OpenQASM 3.0.
   `pow`, and finite integer `for` ranges or sets expand into existing gates.
   Gate parameters are angles. The expander resolves them, visible compile-time
   integer constants, and indexed operands at compile time.
-- Terminal scalar and whole-register measurements by assignment, initializer
+- Scalar and whole-register measurements by assignment, initializer
   or arrow syntax. Public output names, scalar or array types, and declaration
   and index order survive the round trip. A final copy from a local result
   into each of several public bits preserves their correlation. A measurement
   with no public result still takes place.
+- Mid-circuit measurements, reset, barriers, and single-level `if` / `else`
+  on one measured bit. Branch arms can contain gates, reset and barriers.
+  The static expander resolves constant indices in reset and barrier operands.
 
 [Lowering](LLVQM/OpenQASM/Basic.lean) flattens quantum registers in declaration
 order. Explicit `output bit` declarations select public results. In their
 absence, all declared classical bits are public. Every public bit in this
-subset must resolve to a terminal measurement. On export, LLVQM uses explicit
+subset resolves to a measurement result. On export, LLVQM uses explicit
 named outputs when the file carries their declarations. It rejects names that
 are reserved in OpenQASM. If a public name also names a standard gate, the
 writer emits the necessary gate definitions under fresh names in place of the
@@ -354,9 +363,9 @@ with open("/tmp/bell.qpy", "rb") as file:
 The [writer](LLVQM/QIR/Printer.lean) emits QIR 2.0 with one entry point,
 opaque pointers, static allocation, module flags, and a labeled output array.
 It selects the [Base Profile](https://github.com/qir-alliance/qir-spec/blob/main/specification/profiles/Base_Profile.md)
-for compiler output. The lower-level QIR model also represents the
-[Adaptive Profile](https://github.com/qir-alliance/qir-spec/blob/main/specification/profiles/Adaptive_Profile.md).
-An adaptive input must still fit LLQ to be transpiled.
+when the circuit fits and uses the supported subset of the
+[Adaptive Profile](https://github.com/qir-alliance/qir-spec/blob/main/specification/profiles/Adaptive_Profile.md)
+for circuits using reset, measurement feedback or mid-circuit measurement.
 
 The target must provide the selected quantum instruction set. A gate maps to
 `__quantum__qis__<name>__body` with doubles before pointers. The exceptions
@@ -387,9 +396,10 @@ both branch arms, and the declarations of called runtime functions. It
 checks return and parameter types and referenced attribute groups, as well
 as QIS attributes. The `mz` result pointer must be `writeonly`
 and the function must be marked `"irreversible"`. The reader rejects that
-marker on unitary gates, barriers and result reads. Additional module flags
-may use Warning (2), Append (5), AppendUnique (6) or Max (7). The append
-behaviors require metadata nodes.
+marker on unitary gates, barriers and result reads. Recognized Adaptive flags
+may explicitly disable backwards branching and other optional control-flow or
+memory capabilities. Other module flags may use Warning (2), Append (5),
+AppendUnique (6) or Max (7). The append behaviors require metadata nodes.
 
 For the older `EntryPoint`, `requiredQubits`,
 `requiredResults` spelling, opt in with `llvqm to-ir --legacy-qir INPUT.ll`

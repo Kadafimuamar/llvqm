@@ -45,21 +45,10 @@ private def negate : Number.Literal → Number.Literal
   | .integer n => .integer (-n)
   | .floating x => .floating (-x)
 
-private def binary (op : Char) (lhs rhs : Number.Literal) : Parser Number.Literal := do
-  match lhs, rhs with
-  | .integer a, .integer b =>
-    if op == '/' && b == 0 then fail "division by zero in angle"
-    -- Match Qiskit's floor division for signed integer constants.
-    return .integer (match op with
-      | '+' => a + b | '-' => a - b | '*' => a * b | _ => a.fdiv b)
-  | _, _ =>
-    let a ← lhs.finiteFloat
-    let b ← rhs.finiteFloat
-    if op == '/' && b == 0 then fail "division by zero in angle"
-    let x := match op with
-      | '+' => a + b | '-' => a - b | '*' => a * b | _ => a / b
-    unless x.isFinite do fail "non-finite angle"
-    return .floating x
+private def binary (op : Char) (lhs rhs : Number.Literal) : Parser Number.Literal :=
+  match lhs.combine op rhs with
+  | .ok value => pure value
+  | .error message => fail message
 
 private partial def expression (atom : Parser α) (neg : α → α)
     (combine : Char → α → α → Parser α) (prec : Nat := 0) : Parser α := do
@@ -115,19 +104,24 @@ private def action (readAngle : Parser α) (gate : String → List α → List R
 private def arm (action : Parser Action) : Parser (List Action) :=
   (token "{" *> (Array.toList <$> many action) <* token "}") <|> (List.singleton <$> action)
 
-private def branch (action : Parser Action) : Parser Statement := do
+private def branchWith (readBit : Parser β) (readArm : Parser (List α)) :
+    Parser (β × List α × List α) := do
   token "("
   let negated := (← optional (token "!")).isSome
-  let bit ← ref
+  let bit ← readBit
   let mut positive := !negated
   if let some neq ← optional ((token "==" *> pure false) <|> (token "!=" *> pure true)) then
     let value ← ((token "1" <|> keyword "true") *> pure true) <|>
                  ((token "0" <|> keyword "false") *> pure false)
     positive := positive == (value != neq)
   token ")"
-  let yes ← arm action
-  let no := (← optional (keyword "else" *> arm action)).getD []
-  return if positive then .branch bit yes no else .branch bit no yes
+  let yes ← readArm
+  let no := (← optional (keyword "else" *> readArm)).getD []
+  return if positive then (bit, yes, no) else (bit, no, yes)
+
+private def branch (action : Parser Action) : Parser Statement := do
+  let (bit, yes, no) ← branchWith ref (arm action)
+  return .branch bit yes no
 
 private def declaration (kind : Kind) (legacy := false) : Parser Statement := do
   let size ← if legacy then pure none else optional designator
@@ -243,6 +237,20 @@ private partial def staticNode : Parser Static.Node := do
     let src ← staticOperand
     token ";"
     return if measuring.isSome then .measure src (some dest) else .copy dest src) <|>
+  (do
+    keyword "if"
+    let (bit, yes, no) ← branchWith staticOperand (block <|> (List.singleton <$> staticNode))
+    return .branch bit yes no) <|>
+  (do
+    keyword "reset"
+    let target ← staticOperand
+    token ";"
+    return .reset target) <|>
+  (do
+    keyword "barrier"
+    let targets ← if (← peek?) == some ';' then pure [] else commaList staticOperand
+    token ";"
+    return .barrier targets) <|>
   (Static.Node.plain <$> nonGateStatement readAction) <|>
   (do
     keyword "gate"
@@ -284,23 +292,39 @@ end Reader
 
 def parse (source : String) : Except String Program := Reader.program.run source
 
-def readExactIR (source : String) : Except String IR.Module := do
+private def elaboratedProgram (source : String) (binary : Bool) : Except String Program := do
+  let (stdgates, nodes) ← Reader.staticProgram.run source
+  Static.elaborate nodes stdgates binary
+
+private def exactProgram (source : String) : Except String Program := do
   match (Reader.programWith (Reader.action Reader.exactAngle .exactGate)).run source with
-  | .ok p => p.toExactIR
-  | .error _ =>
-    let (stdgates, nodes) ← Reader.staticProgram.run source
-    (← Static.elaborate nodes stdgates).toExactIR
+  | .ok p => return p
+  | .error _ => elaboratedProgram source false
+
+def readExactIR (source : String) : Except String IR.Module := exactProgram source >>= Program.toExactIR
+
+private def numericalIR (m : IR.Module) : Except String IR.Module := do
+  let c := (← m.lower).circuit
+  let code := c.code.filterMap fun
+    | .op (.gate g args qs) => some (IR.Call.ofMachine g args qs)
+    | _ => none
+  { m.program with code }.validate
 
 def readBinaryIR (source : String) : Except String IR.Module := do
   match parse source with
   | .ok p => p.toIR
+  | .error _ => elaboratedProgram source true >>= Program.toExactIR >>= numericalIR
+
+def readCheckedIR (source : String) (binary := false) : Except String IR.Dynamic.CheckedInput := do
+  if !binary then return ← (← exactProgram source).toCheckedIR true
+  match parse source with
+  | .ok p => p.toCheckedIR false
   | .error _ =>
-    let m ← readExactIR source
-    let c := (← m.lower).circuit
-    let code := c.code.filterMap fun
-      | .op (.gate g args qs) => some (IR.Call.ofMachine g args qs)
-      | _ => none
-    { m.program with code }.validate
+    match ← (← elaboratedProgram source true).toCheckedIR true with
+    | .static m => return .static (← numericalIR m)
+    | .dynamic m =>
+      let registers := m.program.outputs.map fun r => (r.name, r.width)
+      return .dynamic (← IR.Dynamic.fromMachine (← m.lower) registers)
 
 def Ref.render (r : Ref) : String :=
   match r.index with
@@ -445,3 +469,13 @@ def Module.toBinaryOpenQASM (m : Module) (bindings : Bindings := []) : Except St
   return p
 
 end LLVQM.IR
+
+namespace LLVQM.IR.Dynamic
+
+def Module.toOpenQASM (m : Module) (bindings : Bindings := []) (binary := false) :
+    Except String OpenQASM.Program := do
+  let p ← m.encodeOpenQASM bindings binary
+  unless p.standardInclude do discard (OpenQASM.readCheckedIR p.render binary)
+  return p
+
+end LLVQM.IR.Dynamic

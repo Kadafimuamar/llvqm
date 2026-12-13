@@ -1,4 +1,4 @@
-import LLVQM.Lowering
+import LLVQM.IR.Dynamic
 
 namespace LLVQM.OpenQASM
 
@@ -317,6 +317,12 @@ def Program.toExactIR (p : Program) : Except String IR.Module := do
   let (expanded, state) ← p.expand.run ⟨defaultExpansionLimit, some #[]⟩
   expanded.toIR state.exactCalls
 
+def Program.toCheckedIR (p : Program) (exact : Bool) : Except String IR.Dynamic.CheckedInput := do
+  let (expanded, state) ← p.expand.run ⟨defaultExpansionLimit, if exact then some #[] else none⟩
+  if IR.Dynamic.needsOrdered expanded.machine.circuit then
+    return .dynamic (← IR.Dynamic.fromMachine expanded.machine expanded.registers state.exactCalls)
+  return .static (← expanded.toIR state.exactCalls)
+
 def isStandardGateName (name : String) : Bool :=
   (["CX", "phase", "cphase", "u1", "u2"] ++ (Gate.all.filter (fun g => g != .u && g != .gphase)).map
     Gate.name).contains name
@@ -371,8 +377,8 @@ private def layout (p : IR.Program) : Layout := Id.run do
 
 private def encodeUnitary (stdgates : Bool) (make : String → List α → List Ref → Action)
     (negativeHalf : α → α) (isZero : α → Bool) (g : Gate) (args : List α) (qs : List Ref) :
-    List Statement := Id.run do
-  let gate := fun g args refs => Statement.action (make (Gate.name g) args refs)
+    List Action := Id.run do
+  let gate := fun g args refs => make (Gate.name g) args refs
   let phases := fun angles => (angles.filter (!isZero ·)).map fun a => gate .gphase [negativeHalf a] []
   match g, args with
   | .u, [theta, phi, lam] | .u3, [theta, phi, lam] =>
@@ -384,6 +390,39 @@ private def encodeUnitary (stdgates : Bool) (make : String → List α → List 
     let offsets := if g == .u3 then theta :: args else [theta]
     return phases offsets ++ [gate .u args qs]
   | _, _ => return [gate g args qs]
+
+private def orderedActions (wire : Nat → Ref) (gate : α → List Action) :
+    IR.Dynamic.Action α Nat → List Action
+  | .gate call => gate call
+  | .reset q => [.reset (wire q)]
+  | .barrier qs => [.barrier (qs.map wire)]
+
+def encodeOrdered (p : IR.Dynamic.Program) (code : List (IR.Dynamic.Instruction α Nat))
+    (encode : Bool → (Nat → Ref) → α → List Action) : Program := Id.run do
+  let names := Std.TreeSet.ofList (p.outputs.map (·.name))
+  let quantum := freshName names "q"
+  let scratch := freshName (names.insert quantum) "c"
+  let wire := fun i => Ref.mk quantum (some i)
+  let slot := fun i => Ref.mk scratch (some i)
+  let stdgates := !p.outputs.any (isStandardGateName ·.name)
+  let ops := orderedActions wire (encode stdgates wire)
+  let mut count := 0
+  let mut body := #[]
+  for inst in code do
+    match inst with
+    | .action op => body := body ++ ((ops op).map Statement.action).toArray
+    | .measure q =>
+      body := body.push (.measure (wire q) (some (slot count)))
+      count := count + 1
+    | .branch r yes no => body := body.push (.branch (slot r) (yes.flatMap ops) (no.flatMap ops))
+  let qubits := if p.header.qubits.isEmpty then []
+    else [.declare .qubit quantum (some p.header.qubits.length)]
+  let scratchBits := if count == 0 then [] else [.declare .bit scratch (some count)]
+  let publicBits := p.outputs.map fun r => Statement.declare .output r.name r.width
+  let copies := p.outputs.flatMap fun r => r.slots.mapIdx fun i result =>
+    Statement.copyOut ⟨r.name, r.width.map (fun _ => i)⟩ (slot result)
+  let noOutputs := if count != 0 && publicBits.isEmpty then [.noOutputs] else []
+  return ⟨qubits ++ scratchBits ++ publicBits ++ noOutputs ++ body.toList ++ copies⟩
 
 end LLVQM.OpenQASM
 
@@ -397,8 +436,8 @@ def Module.encodeBinaryOpenQASM (m : Module) (bindings : Bindings := []) :
   let gates := c.code.filterMap fun
     | .op (.gate g args qs) => some (g, args, qs)
     | _ => none
-  let code := gates.flatMap fun (g, args, qs) => OpenQASM.encodeUnitary layout.stdgates
-    .gate (fun a => -a / 2) (· == 0) g args (qs.map layout.wire)
+  let code := gates.flatMap fun (g, args, qs) => (OpenQASM.encodeUnitary layout.stdgates
+    .gate (fun a => -a / 2) (· == 0) g args (qs.map layout.wire)).map OpenQASM.Statement.action
   let encoded : OpenQASM.Program := ⟨layout.declarations ++ code ++ layout.readout⟩
   (← encoded.lower).circuit.checkIRExpansion
   return encoded
@@ -407,10 +446,35 @@ def Module.encodeBinaryOpenQASM (m : Module) (bindings : Bindings := []) :
 def Module.encodeOpenQASM (m : Module) (bindings : Bindings := []) : Except String OpenQASM.Program := do
   let calls ← m.bindCalls bindings
   let layout := OpenQASM.layout m.program
-  let code := calls.flatMap fun c => OpenQASM.encodeUnitary layout.stdgates .exactGate
-    (OpenQASM.scaleAngle (-1/2)) (List.all · (·.factor == 0)) c.gate c.args (c.wires.map layout.wire)
+  let code := calls.flatMap fun c => (OpenQASM.encodeUnitary layout.stdgates .exactGate
+    (OpenQASM.scaleAngle (-1/2)) (List.all · (·.factor == 0)) c.gate c.args
+    (c.wires.map layout.wire)).map OpenQASM.Statement.action
   let encoded : OpenQASM.Program := ⟨layout.declarations ++ code ++ layout.readout⟩
   discard encoded.toExactIR
   return encoded
 
 end LLVQM.IR
+
+namespace LLVQM.IR.Dynamic
+
+def Module.encodeOpenQASM (m : Module) (bindings : Bindings := []) (binary := false) :
+    Except String OpenQASM.Program := do
+  let gates ← m.gates
+  if binary then
+    let lowered ← gates.lower bindings
+    let calls := lowered.circuit.code.filterMap fun
+      | .op (.gate g args qs) => some (g, args, qs)
+      | _ => none
+    let code ← m.program.mapCalls calls
+    let encoded := OpenQASM.encodeOrdered m.program code fun stdgates wire (g, args, qs) =>
+      OpenQASM.encodeUnitary stdgates .gate (fun a => -a / 2) (· == 0) g args (qs.map wire)
+    discard (encoded.toCheckedIR false)
+    return encoded
+  let code ← m.program.mapCalls (← gates.bindCalls bindings)
+  let encoded := OpenQASM.encodeOrdered m.program code fun stdgates wire c =>
+    OpenQASM.encodeUnitary stdgates .exactGate (OpenQASM.scaleAngle (-1/2))
+      (List.all · (·.factor == 0)) c.gate c.args (c.wires.map wire)
+  discard (encoded.toCheckedIR true)
+  return encoded
+
+end LLVQM.IR.Dynamic

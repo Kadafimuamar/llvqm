@@ -66,10 +66,14 @@ def load_instances(manifest_data):
             if eligible:
                 development.append(row)
         verified = development
-    selected = [row for row in verified if row["route"] == ROUTES.get(row["source"])]
-    instances = {row["instance"] for row in verified}
-    if not selected or len(selected) != len(instances) or {row["instance"] for row in selected} != instances:
+    preferred = [row for row in verified if row["route"] == ROUTES.get(row["source"])]
+    instances = {row["instance"] for row in verified if row.get("analysis_status") != "unsupported_dynamic"}
+    configured = {row["instance"] for row in preferred}
+    if len(preferred) != len(configured) or not instances.issubset(configured):
         raise ValueError("Expected exactly one configured LLQ representation for every verified development instance")
+    selected = [row for row in preferred if row.get("analysis_status") != "unsupported_dynamic"]
+    if not selected:
+        raise ValueError("No verified static LLQ is available for the rewrite pilot")
     return sorted(selected, key=lambda row: row["instance"])
 
 

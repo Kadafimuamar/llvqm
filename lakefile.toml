@@ -1,5 +1,5 @@
 name = "llvqm"
-version = "0.1.0-alpha"
+version = "0.1.0-beta"
 defaultTargets = ["LLVQM", "llvqm"]
 testDriver = "tests"
 

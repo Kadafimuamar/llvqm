@@ -1,4 +1,5 @@
 import LLVQM.IR.Backend
+import LLVQM.IR.DynamicSemantics
 import LLVQM.IR.Period
 import LLVQM.IR.PassProofs
 import LLVQM.IR.RuleProofs
@@ -19,6 +20,8 @@ run_cmd do
       ``Program.declared_sound, ``infer_sound, ``check_sound, ``frontend_sound,
       ``Module.valid, ``Module.parse_sound, ``Module.read_render, ``Module.parse_render,
       ``Module.unitary, ``Module.lower_toQIR, ``dyadic_eq_angle, ``Program.Standard.data,
+      ``Dynamic.Module.read_render, ``Dynamic.unitary_matrix, ``Dynamic.execute_normalized,
+      ``Dynamic.qir_paths,
       ``Module.realizable_of_lower, ``Call.ofMachine_matrix, ``gate_reducePi, ``Bell.lower,
       ``Module.evaluate_matrix, ``Module.evaluate_readout, ``Module.readout_sum,
       ``Pass.interface, ``Pass.preservesAssumptions, ``Pass.preservesCircuit, ``Pass.preservesReadout,

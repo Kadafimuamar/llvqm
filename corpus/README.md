@@ -48,6 +48,11 @@ Mine frequent local gate windows from training groups, initially two to six gate
 
 ## Import pilot
 
+The importer records a checked dynamic LLQ 3 circuit as verified and saves
+its canonical digest. The `analysis_status` value `unsupported_dynamic` marks
+the lack of gate metrics and angle audit for that row. The certified rewrite
+pilot draws only on static LLQ circuits.
+
 The [source lock](sources.lock.json) selects 48 MQT Bench instances from
 four families and 20 Benchpress instances from the suite's own QV, QFT,
 and DTC directories. Each row in the [manifest](manifests/pilot-v1/attempts.jsonl)

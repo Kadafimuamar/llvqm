@@ -84,6 +84,10 @@ it with the two fixed orders on held-out circuit patterns. The offline CI
 suite runs a small version twice and compares both results after removing
 timing measurements.
 
+The pilot draws unique canonical LLQ circuits across training and evaluation.
+Larger per-category samples vary the register widths to provide more distinct
+placements while retaining the same width and gate-count distribution in both splits.
+
 The [complex-circuit experiment](../experiments/pass-ordering-complex/README.md)
 adds `cancel-ccx` and evaluates a learned four-pass schedule on Shor order
 finding for 21 and inverse QFT. It compares all fixed permutations with

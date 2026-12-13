@@ -213,12 +213,29 @@ class Integration(unittest.TestCase):
         self.assertEqual(result.stdout, b"")
         self.assertIn(diagnostic, result.stderr)
 
+    def test_dynamic_round_trips(self):
+        feedback = (run.ROOT / "examples/feedback.qasm").read_bytes()
+        llq = run.convert("to-ir", "--from", "qasm", source=feedback)
+        self.assertTrue(llq.startswith(b"llq 3\n"))
+        qasm = run.convert("to-qasm", source=llq)
+        statements = parse(qasm.decode()).statements
+        self.assertTrue(any(isinstance(stmt, ast.BranchingStatement) for stmt in statements))
+        self.assertEqual(run.convert("to-ir", "--from", "qasm", source=qasm), llq)
+        qir = llvm_round_trip(run.convert("to-qir", source=llq))
+        self.assertIn(b'"adaptive_profile"', qir)
+        from_qir = run.convert("to-ir", "--from", "qir", source=qir)
+        self.assertTrue(from_qir.startswith(b"llq 3\n"))
+        self.assertIn(b"\nreset q0\n", from_qir)
+        self.assertIn(b"\noutput out bit[3] 0 1 2\n", from_qir)
+        for statement, symbol in [("reset q;", b"reset__body"), ("barrier q;", b"barrier_1__body")]:
+            source = (HEADER + f"qubit q; {statement}").encode()
+            self.assertIn(symbol, run.convert("to-qir", "--from", "qasm", source=source))
+
     def test_unrepresentable_inputs(self):
         feedback = (run.ROOT / "examples/feedback.qasm").read_bytes()
-        for target in ("ir", "qir", "qasm", "qiskit"):
-            self.assert_rejected(target, "qasm", feedback, b"LLVQM cannot express")
-        for statement in ("reset q;", "barrier q;"):
-            self.assert_rejected("qir", "qasm", (HEADER + f"qubit q; {statement}").encode(), b"LLVQM cannot express")
+        self.assert_rejected("qiskit", "qasm", feedback, b"QPY output does not support llq 3")
+        nested = HEADER + "qubit q; bit b = measure q; if (b) { if (b) x q; }"
+        self.assert_rejected("ir", "qasm", nested.encode(), b"inside a branch")
         for statement in ("", "x q; b[1]=measure q;"):
             source = (HEADER + f"qubit q; bit[2] b; {statement}").encode()
             self.assert_rejected("qiskit", "qasm", source, b"measurement for every implicit OpenQASM output bit")
