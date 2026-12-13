@@ -1,5 +1,5 @@
 name = "llvqm"
-version = "0.1.0-beta"
+version = "0.1.0"
 defaultTargets = ["LLVQM", "llvqm"]
 testDriver = "tests"
 
@@ -17,7 +17,7 @@ path = "LLVQM/Qiskit/bridge.py"
 
 [[lean_lib]]
 name = "LLVQM"
-globs = ["LLVQM", "LLVQM.IR", "LLVQM.IR.Verified", "LLVQM.Quantum", "LLVQM.LLQ"]
+globs = ["LLVQM", "LLVQM.IR", "LLVQM.IR.Verified", "LLVQM.Quantum", "LLVQM.LLQ", "LLVQM.QJIT", "LLVQM.QJIT.Proof"]
 
 [[lean_lib]]
 name = "QiskitAdapter"
@@ -48,6 +48,16 @@ globs = ["QuantumGenerics.+"]
 name = "quantum-generics"
 srcDir = "experiments/quantum-generics"
 root = "QuantumGenerics.Demo"
+
+[[lean_lib]]
+name = "QJITExample"
+srcDir = "examples/qjit"
+globs = ["QJITExample.+"]
+
+[[lean_exe]]
+name = "llvqm-qjit"
+srcDir = "examples/qjit"
+root = "QJITExample.Main"
 
 [[require]]
 name = "mathlib"

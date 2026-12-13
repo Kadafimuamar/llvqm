@@ -37,6 +37,10 @@ uses exact expressions such as `2*theta/3` and `pi/4`.
 
 ## Build and run
 
+The [Linux x86_64 release archive](https://github.com/llvqm/llvqm/releases)
+includes the `llvqm` CLI and a qJIT example that uses system LLVM.
+[Installation and qJIT examples](docs/QJIT.md#linux-x86_64-binaries)
+
 Use Lean 4.36.0 as pinned in `lean-toolchain`. The exact semantics use
 Mathlib v4.36.0. The Lean transpiler and numerical backend import only Lean's
 standard library. QPY input and output also use the Qiskit Python SDK.

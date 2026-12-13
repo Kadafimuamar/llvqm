@@ -40,6 +40,11 @@ llvqm to-qir optimized.llq -o output.ll
 
 ### First release acceptance criteria
 
+- Separately built Lean families over arbitrary Lean sorts link with type and
+  width open, then use checked runtime witnesses to execute concrete instances
+  with LLVM ORC. CI checks the universal composition proof, the original Nat
+  regression, the independent reference, and the exact Linux x86_64 archive.
+  [Release gate #11](https://github.com/llvqm/llvqm/issues/11) · [qJIT evidence](docs/QJIT.md#evidence-and-boundary)
 - The CLI verifies valid `.llq` from a file or standard input. For invalid input, it reports the cause and original line number, including in files with blank lines or comments, and returns a nonzero exit status. [Current syntax processing](LLVQM/IR/Syntax.lean)
 - Users can list passes and run them in the specified order. Standard error shows the IR before and after passes, per-pass timings, and the name of a failing pass. Users can pipe the `.llq` on standard output to the next command.
 - Regression tests cover importing an external format, removing the intended `x` pairs, verifying the output, and exporting it. They also check that `x` gates on different qubits are preserved and that invalid inputs and unknown pass names produce diagnostics.

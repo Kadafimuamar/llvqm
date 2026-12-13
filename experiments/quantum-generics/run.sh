@@ -5,24 +5,13 @@ experiment=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd -- "$experiment/../.."
 
 llvm_config=${LLVM_CONFIG:-llvm-config}
-version=$("$llvm_config" --version)
-case "$version" in
-    23.1.*) ;;
-    *) printf 'Expected LLVM 23.1.x, found %s\n' "$version" >&2; exit 1 ;;
-esac
-
 work=$(mktemp -d "${TMPDIR:-/tmp}/llvqm-quantum-generics.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
 lake build quantum-generics +QuantumGenerics.Proof
 emit=.lake/build/bin/quantum-generics
 
-# llvm-config supplies lists of compiler and linker flags.
-read -r -a cflags <<< "$("$llvm_config" --cflags)"
-link_flags=$("$llvm_config" --ldflags --libs orcjit native irreader analysis --system-libs)
-read -r -a ldflags <<< "${link_flags//$'\n'/ }"
-"${CC:-cc}" -std=c11 -O2 -Wall -Wextra -Werror "${cflags[@]}" "$experiment/run_qir.c" \
-    "-Wl,-rpath,$("$llvm_config" --libdir)" "${ldflags[@]}" -lm -o "$work/run-qir"
+LLVM_CONFIG="$llvm_config" bash ci/build-qjit-host.sh "$work/run-qir"
 
 for n in 2 3 4 5 6 7 8; do
     "$emit" "$n" > "$work/$n.ll"
