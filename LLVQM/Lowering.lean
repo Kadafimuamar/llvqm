@@ -108,27 +108,35 @@ private def inverseAtan (scale base : Nat) : Int := Id.run do
     power := power * base * base
   return value
 
-/-- Reduce an inexact large RZ argument before rounding it. Machin's formula
+/-- Reduce an inexact large argument before rounding it. Machin's formula
     supplies precision proportional to the size of the quotient, so a
     binary64 approximation of π is never multiplied by a large turn count. -/
-private def reduceLargeRz (r k : Rat) : Float :=
+private def reduceLargeAngle (period r k : Rat) : Except String Float := do
   let magnitude := r.num.natAbs.log2 + 1 - r.den.log2
   -- Budget for discarded fixed-point terms as well as the final rounding.
-  let scale := 2 ^ (magnitude + magnitude.log2 + 128)
+  let precision := magnitude + magnitude.log2 + 128
+  let scale := 2 ^ precision
   let pi := (↑(16 * inverseAtan scale 5 - 4 * inverseAtan scale 239) : Rat) / scale
-  let period := 4 * pi
-  let angle := r + k * pi
-  let turns := (angle / period + 1/2).floor
-  binary64 (angle - turns * period)
+  let turns := ((r + k * pi) / (period * pi) + 1/2).floor
+  let coefficient := k - turns * period
+  let reduced := r + coefficient * pi
+  let rounded := binary64 reduced
+  -- Each alternating series uses at most precision terms and leaves a
+  -- tail smaller than one fixed-point unit. Include binary64 rounding.
+  let piError : Rat := (20 * (precision + 1) : Nat) / (scale : Rat)
+  unless rounded.isFinite &&
+      (reduced - dyadic rounded).abs + coefficient.abs * piError ≤ 1 / (2 : Rat)^50 do
+    throw "cannot lower angle accurately to binary64"
+  return rounded
 
 /-- Preserve exactly representable values, including imported binary64 angles. -/
-private def lowerAngle (g : Gate) (i : Nat) (r k : Rat) : Float :=
+private def lowerAngle (g : Gate) (i : Nat) (r k : Rat) : Except String Float := do
   let k := reducePi g i k
   let value := r + k * dyadic 3.141592653589793
   let rounded := binary64 value
-  if g == .rz && (r < -16 || 16 < r) && (!rounded.isFinite || dyadic rounded != value) then
-    reduceLargeRz r k
-  else rounded
+  if (r < -16 || 16 < r) && (k != 0 || !rounded.isFinite || dyadic rounded != r) then
+    reduceLargeAngle (piPeriod g i) r k
+  else return rounded
 
 /-- Measure the specified wires in IR order, using one fresh result per bit. -/
 def Module.lower (m : Module) (bindings : Bindings := []) : Except String LLVQM.Program := do
@@ -140,7 +148,7 @@ def Module.lower (m : Module) (bindings : Bindings := []) : Except String LLVQM.
   for c in p.code do
     let args ← c.args.mapIdxM fun i a => do
       let (r,k) ← coefficients env a
-      return lowerAngle c.gate i r k
+      lowerAngle c.gate i r k
     code := code.push (Instruction.op (.gate c.gate args c.wires))
   for q in p.outputs, r in [:p.outputs.length] do code := code.push (.measure q r)
   let count := p.outputs.length

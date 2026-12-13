@@ -75,7 +75,7 @@ private def angle : Parser Float :=
     negate binary >>= Number.Literal.finiteFloat
 
 private def scalarLiteral : Parser Static.Scalar :=
-  scalar ⟨0, 1, false⟩ ⟨0, 2, false⟩ do
+  scalar ⟨0, 1, false, none⟩ ⟨0, 2, false, none⟩ do
     let (rad, integer) ← Number.exactLiteral
     return { rad, integer }
 
@@ -201,7 +201,7 @@ private def staticModifier : Parser Static.Modifier := do
   let m ← (keyword "inv" *> pure .inv) <|> (keyword "pow" *> (Static.Modifier.pow <$> parens)) <|> do
     let negative ← (keyword "negctrl" *> pure true) <|> (keyword "ctrl" *> pure false)
     let count ← optional parens
-    return .ctrl negative (count.getD (.literal ⟨1, 0, true⟩))
+    return .ctrl negative (count.getD (.literal ⟨1, 0, true, none⟩))
   token "@"
   return m
 

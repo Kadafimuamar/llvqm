@@ -208,6 +208,47 @@ private def checkBaseBlocks (entry : String) (table : Blocks) : Except String Un
          (output.exit matches .ret false) do
     throw "invalid base profile block structure"
 
+private inductive OutputType where
+  | result
+  | tuple (fields : List OutputType)
+  | array (element : Option OutputType)
+  deriving Inhabited
+
+/-- Arrays have an element type independent of their length. An empty array
+    leaves that type to be inferred from its siblings. -/
+private partial def OutputType.merge (a b : OutputType) : Except String OutputType := do
+  match a, b with
+  | .result, .result => return .result
+  | .array none, .array _ => return b
+  | .array _, .array none => return a
+  | .array (some x), .array (some y) => return .array (some (← x.merge y))
+  | .tuple xs, .tuple ys =>
+    unless xs.length == ys.length do throw "heterogeneous QIR output array"
+    return .tuple (← (xs.zip ys).mapM fun (x, y) => x.merge y)
+  | _, _ => throw "heterogeneous QIR output array"
+
+private structure OutputGroup where
+  remaining : Nat
+  shape : OutputType
+
+/-- Feed a complete value to its enclosing group. A completed group feeds
+    its inferred type to its parent. Top-level records are independent. -/
+private def addOutput (value : OutputType) :
+    List OutputGroup → Except String (List OutputGroup)
+  | [] => return []
+  | group :: parents => do
+    let shape ← match group.shape with
+      | .tuple fields => pure (.tuple (value :: fields))
+      | .array none => pure (.array (some value))
+      | .array (some element) => pure (.array (some (← element.merge value)))
+      | .result => throw "invalid QIR output group"
+    if group.remaining > 1 then
+      return { group with remaining := group.remaining - 1, shape } :: parents
+    let shape := match shape with
+      | .tuple fields => .tuple fields.reverse
+      | _ => shape
+    addOutput shape parents
+
 private def labelText (metadata : Metadata) (label : Option String) : Except String String := do
   let some name := label | throw "output label cannot be null"
   let some data := metadata.strings[name]? | throw s!"invalid output label @{name}"
@@ -246,6 +287,7 @@ private def recover (entry : String) (table : Blocks) (metadata : Metadata)
   let mut labels : Std.HashSet (Array UInt8) := {}
   let mut recording := false
   let mut pending := 0
+  let mut outputStack := []
   for _ in [:table.size] do
     let b ← getBlock remaining next
     remaining := remaining.erase next
@@ -277,19 +319,27 @@ private def recover (entry : String) (table : Blocks) (metadata : Metadata)
           let name := if isTuple then "tuple_record_output" else "array_record_output"
           metadata.checkRuntime name "void" ["i64", "ptr"]
         recording := true
-        pending := (pending - 1) + n
+        if schema == "ordered" then
+          let shape := if isTuple then OutputType.tuple [] else .array none
+          outputStack ← if n == 0 then addOutput shape outputStack else
+            pure (⟨n, shape⟩ :: outputStack)
+        else
+          pending := (pending - 1) + n
         groups := groups.push (n, label)
       | .recordBit r label =>
         if mode == .strict then metadata.checkRuntime "result_record_output" "void" ["ptr", "ptr"]
         recording := true
-        pending := pending - 1
+        if schema == "ordered" then
+          outputStack ← addOutput .result outputStack
+        else
+          pending := pending - 1
         recorded := recorded.push (r, label)
     match b.exit, test with
     | .ret voidRet, none =>
       if voidRet != isVoid then throw "mismatched return type"
       if mode == .strict && !initialized then throw "missing initialization at entry"
       unless remaining.isEmpty do throw "unreachable blocks"
-      if pending != 0 then throw "incomplete output group"
+      if pending != 0 || !outputStack.isEmpty then throw "incomplete output group"
       return (body.toList, ← readout metadata schema groups recorded)
     | .jump dest, none => next := dest
     | .branch id yes no, some (id', r) =>

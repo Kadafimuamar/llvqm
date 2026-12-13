@@ -5,39 +5,93 @@ import LLVQM.Number
 exact arithmetic or the binary64 rules selected by the reader. -/
 namespace LLVQM.OpenQASM.Static
 
+structure IntegerType where
+  unsigned : Bool
+  width : Option Nat
+  deriving BEq
+
 structure Scalar where
   rad : Rat
   pi : Rat := 0
   integer : Bool := false
+  intType : Option IntegerType := none
   deriving Inhabited
 
 def Scalar.negate (a : Scalar) : Scalar := { a with rad := -a.rad, pi := -a.pi }
 
+private def IntegerType.fitsWidth (t : IntegerType) (value : Int) (bits : Nat) : Bool :=
+  let magnitude := if value < 0 then (-value - 1).toNat else value.toNat
+  magnitude == 0 || magnitude.log2 < bits - (if t.unsigned then 0 else 1)
+
+private def IntegerType.check (t : IntegerType) (value : Int) : Except String Unit := do
+  if t.unsigned && value < 0 then throw "negative uint value"
+  if let some bits := t.width then
+    if bits == 0 then throw "integer width must be positive"
+    unless t.fitsWidth value bits do throw "compile-time integer does not fit its declared width"
+
+private def IntegerType.scalar (t : IntegerType) (value : Int) : Scalar :=
+  ⟨value, 0, true, some t⟩
+
+private def IntegerType.result (t : IntegerType) (value : Int) : Except String Scalar := do
+  if t.unsigned then
+    if let some bits := t.width then
+      if value < 0 || !t.fitsWidth value bits then
+        if bits > defaultExpansionLimit then throw "uint wrap exceeds OpenQASM static expansion limit"
+        return t.scalar (value % (2 : Int)^bits)
+  t.check value
+  return t.scalar value
+
+private def IntegerType.promote (a b : Scalar) : Except String (Option IntegerType) := do
+  match a.intType, b.intType with
+  | none, none => return none
+  | some t, none =>
+    t.check b.rad.num
+    return some t
+  | none, some t =>
+    t.check a.rad.num
+    return some t
+  | some x, some y =>
+    if x == y then return some x
+    if let (some i, some j) := (x.width, y.width) then
+      if x.unsigned == y.unsigned then return some { x with width := some (max i j) }
+    throw "unsupported promotion between OpenQASM integer types"
+
+private def IntegerType.combine (t : IntegerType) (op : Char) (a b : Int) :
+    Except String Scalar := do
+  if op == '/' && b == 0 then throw "division by zero in angle"
+  t.result (match op with
+    | '+' => a + b
+    | '-' => a - b
+    | '*' => a * b
+    | _ => if t.width.isSome then a.tdiv b else a.fdiv b)
+
 def Scalar.combine (op : Char) (a b : Scalar) : Except String Scalar := do
   let integer := a.integer && b.integer
+  if integer then
+    if let some t ← IntegerType.promote a b then return ← t.combine op a.rad.num b.rad.num
   match op with
-  | '+' => return ⟨a.rad + b.rad, a.pi + b.pi, integer⟩
-  | '-' => return ⟨a.rad - b.rad, a.pi - b.pi, integer⟩
+  | '+' => return ⟨a.rad + b.rad, a.pi + b.pi, integer, none⟩
+  | '-' => return ⟨a.rad - b.rad, a.pi - b.pi, integer, none⟩
   | '*' =>
     if a.pi != 0 && b.pi != 0 then throw "angle contains a product of pi terms"
-    return ⟨a.rad * b.rad, a.pi * b.rad + b.pi * a.rad, integer⟩
+    return ⟨a.rad * b.rad, a.pi * b.rad + b.pi * a.rad, integer, none⟩
   | _ =>
     if b.pi != 0 then throw "division by a pi expression is unsupported in exact angles"
     if b.rad == 0 then throw "division by zero in angle"
     let quotient := a.rad / b.rad
-    return if integer then ⟨quotient.floor, 0, true⟩ else ⟨quotient, a.pi / b.rad, false⟩
+    return if integer then ⟨quotient.floor, 0, true, none⟩ else ⟨quotient, a.pi / b.rad, false, none⟩
 
 private def Scalar.literal (a : Scalar) : Number.Literal :=
   if a.integer then .integer a.rad.num
   else .floating (IR.binary64 (a.rad + a.pi * IR.dyadic 3.141592653589793))
 
 private def Scalar.fromLiteral : Number.Literal → Scalar
-  | .integer n => ⟨n, 0, true⟩
-  | .floating x => ⟨IR.dyadic x, 0, false⟩
+  | .integer n => ⟨n, 0, true, none⟩
+  | .floating x => ⟨IR.dyadic x, 0, false, none⟩
 
 private def Scalar.asAngle (a : Scalar) (binary : Bool) : Except String Scalar := do
   if binary then return Scalar.fromLiteral (.floating (← a.literal.checkedFloat))
-  return { a with integer := false }
+  return { a with integer := false, intType := none }
 
 abbrev Values := Std.TreeMap String Scalar
 
@@ -54,11 +108,14 @@ def Expr.eval (values : Values) (binary : Bool := false) : Expr → Except Strin
     match values[name]? with
     | some value => .ok value
     | none => .error s!"unknown static value '{name}'"
-  | .negate a => Scalar.negate <$> a.eval values binary
+  | .negate a => do
+    let value ← a.eval values binary
+    if let some t := value.intType then return ← t.result (-value.rad.num)
+    return value.negate
   | .binary op a b => do
     let left ← a.eval values binary
     let right ← b.eval values binary
-    if binary then
+    if binary && !(left.integer && right.integer) then
       return Scalar.fromLiteral (← left.literal.combine op right.literal)
     Scalar.combine op left right
 
@@ -66,6 +123,12 @@ def Expr.int (values : Values) (e : Expr) : Except String Int := do
   let value ← e.eval values
   unless value.integer && value.rad.den == 1 do throw "expected a compile-time integer"
   return value.rad.num
+
+private def Expr.declaredInt (values : Values) (e : Expr) (t : IntegerType) :
+    Except String Scalar := do
+  let i ← e.int values
+  t.check i
+  return t.scalar i
 
 structure Operand where
   name : String
@@ -283,14 +346,6 @@ private def barrierAction (values : Values) (targets : List Operand) : Expand Ac
   spend (1 + targets.length)
   return .barrier (← targets.mapM (fun target => target.address values))
 
-private def checkInt (value : Int) (unsigned : Bool) (width : Option Nat) : Except String Unit := do
-  if unsigned && value < 0 then throw "negative uint value"
-  if let some bits := width then
-    if bits == 0 then throw "integer width must be positive"
-    let magnitude := if value < 0 then (-value - 1).toNat else value.toNat
-    unless magnitude == 0 || magnitude.log2 < bits - (if unsigned then 0 else 1) do
-      throw "compile-time integer does not fit its declared width"
-
 private def Indices.values (indices : Indices) (env : Values) : Expand (List Int) := do
   match indices with
   | .set items =>
@@ -383,14 +438,14 @@ private partial def bodyCalls (s : Scope) (initial : Frame) (body : List Node) :
     | .apply mods name args wires =>
       result := result ++ (← applyGate s frame mods name args wires).toArray
     | .loop name unsigned width indices statements =>
+      let t : IntegerType := ⟨unsigned, width⟩
       for i in ← indices.values frame.values do
-        checkInt i unsigned width
-        let f := { frame with values := frame.values.insert name ⟨i, 0, true⟩ }
+        t.check i
+        let f := { frame with values := frame.values.insert name (t.scalar i) }
         result := result ++ (← bodyCalls s f statements).toArray
     | .constant name unsigned width value =>
-      let i ← value.int frame.values
-      checkInt i unsigned width
-      frame := { frame with values := frame.values.insert name ⟨i, 0, true⟩ }
+      let scalar ← value.declaredInt frame.values ⟨unsigned, width⟩
+      frame := { frame with values := frame.values.insert name scalar }
     | _ => throw "only static gates, constants and loops are supported in a gate body or loop"
   return result.toList
 end
@@ -426,13 +481,13 @@ private partial def bodyStatements (s : Scope) (initial : Frame) (body : List No
     | .barrier targets =>
       stmts := stmts.push (.action (← barrierAction frame.values targets))
     | .constant name unsigned width value =>
-      let i ← value.int frame.values
-      checkInt i unsigned width
-      frame := { frame with values := frame.values.insert name ⟨i, 0, true⟩ }
+      let scalar ← value.declaredInt frame.values ⟨unsigned, width⟩
+      frame := { frame with values := frame.values.insert name scalar }
     | .loop name unsigned width indices statements =>
+      let t : IntegerType := ⟨unsigned, width⟩
       for i in ← indices.values frame.values do
-        checkInt i unsigned width
-        let f := { frame with values := frame.values.insert name ⟨i, 0, true⟩ }
+        t.check i
+        let f := { frame with values := frame.values.insert name (t.scalar i) }
         stmts := stmts ++ (← bodyStatements s f statements).toArray
     | .apply mods name args operands =>
       let calls ← applyGate s frame mods name args operands
@@ -475,9 +530,8 @@ private def expand (nodes : List Node) (stdgates binary : Bool) : Expand Program
       scope := { scope with gates := scope.gates.insert name d }
     | .constant name unsigned width value =>
       if scope.constants.contains name then throw s!"duplicate constant '{name}'"
-      let i ← value.int scope.constants
-      checkInt i unsigned width
-      scope := { scope with constants := scope.constants.insert name ⟨i, 0, true⟩ }
+      let scalar ← value.declaredInt scope.constants ⟨unsigned, width⟩
+      scope := { scope with constants := scope.constants.insert name scalar }
     | _ =>
       stmts := stmts ++ (← bodyStatements scope frame [node]).toArray
   return ⟨stmts.toList⟩
