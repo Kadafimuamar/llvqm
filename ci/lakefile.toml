@@ -10,7 +10,7 @@ path = "../LLVQM/Qiskit/bridge.py"
 
 [[lean_lib]]
 name = "LLVQM"
-globs = ["LLVQM", "LLVQM.LLQ"]
+globs = ["LLVQM", "LLVQM.LLQ", "LLVQM.QJIT"]
 
 [[lean_lib]]
 name = "QiskitAdapter"

@@ -23,3 +23,40 @@ jobs:
         run: sudo bash ci/install-llvm-23.sh llvm-23-dev
       - name: Run the Nat-indexed ORC regression
         run: LLVM_CONFIG=llvm-config-23 bash experiments/quantum-generics/run.sh
+      - name: Check separate family builds and exact proofs
+        run: |
+          bash ci/test-qjit-link.sh
+          lake --wfail build +LLVQM.QJIT.Proof +QJITExample.Checks
+      - name: Build the Linux x86_64 release archive
+        run: bash ci/package-linux-x86_64.sh "$RUNNER_TEMP/llvqm-release"
+      - name: Run the candidate archive with only system LLVM
+        run: |
+          mkdir -p "$RUNNER_TEMP/llvqm-evidence"
+          docker run --rm --platform linux/amd64 \
+            -v "$RUNNER_TEMP/llvqm-release:/candidate:ro" \
+            -v "$RUNNER_TEMP/llvqm-evidence:/evidence" \
+            -v "$PWD/ci/install-llvm-23.sh:/install-llvm.sh:ro" \
+            -v "$PWD/ci/test-qjit-binaries.sh:/test-qjit.sh:ro" \
+            ubuntu:24.04 bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends ca-certificates curl gnupg
+              bash /install-llvm.sh libllvm23
+              cd /candidate
+              sha256sum --check ./*.sha256
+              location=$(mktemp -d)
+              tar -xzf ./*.tar.gz -C "$location"
+              cd "$location"
+              bash /test-qjit.sh "$location"/llvqm-*/bin /evidence
+              cd /evidence
+              sha256sum */submitted.ll */instance.llq > evidence.sha256
+            '
+      - uses: actions/upload-artifact@v7
+        with:
+          name: llvqm-linux-x86_64
+          path: ${{ runner.temp }}/llvqm-release/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: qjit-linux-evidence
+          path: ${{ runner.temp }}/llvqm-evidence/
+          if-no-files-found: error
