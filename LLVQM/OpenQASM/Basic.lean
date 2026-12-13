@@ -33,6 +33,20 @@ structure Program where
   statements : List Statement
   deriving Repr, BEq, Inhabited
 
+/-- Names shared by the supported reader and the public output interface. -/
+def isOutputIdentifier (name : String) : Bool :=
+  match name.toList with
+  | [] => false
+  | c :: cs => (c.isAlpha || c == '_') && cs.all (fun x => x.isAlphanum || x == '_') &&
+    !(["OPENQASM", "include", "defcalgrammar", "def", "cal", "defcal", "gate", "extern", "box",
+       "let", "break", "continue", "if", "else", "end", "return", "for", "while", "in", "switch",
+       "case", "default", "pragma", "input", "output", "const", "readonly", "mutable",
+       "qreg", "qubit", "creg", "bool", "bit", "int", "uint", "float", "angle", "complex", "array",
+       "void", "duration", "stretch", "gphase", "inv", "pow", "ctrl", "negctrl", "durationof",
+       "delay", "reset", "measure", "barrier", "true", "false", "im", "U", "pi", "tau", "euler",
+       "arccos", "arcsin", "arctan", "ceiling", "cos", "exp", "floor", "log", "mod", "popcount",
+       "rotl", "rotr", "sin", "sqrt", "tan"].contains name)
+
 private structure Binding where
   kind : Kind
   base : Nat
@@ -44,6 +58,8 @@ private structure Env where
   results : Nat := 0
   namedBits : Nat := 0
   outputs : Array Nat := #[]
+  localRegisters : Array (String × Option Nat) := #[]
+  publicRegisters : Array (String × Option Nat) := #[]
 
 /-- Charge before materializing registers. Both arms, barrier operands and
 output projections share the same budget as top-level instructions. -/
@@ -61,6 +77,8 @@ private def reserve (cost : Nat) : Expansion Unit := do
 
 private def Env.declare (env : Env) (kind : Kind) (name : String) (size : Option Nat) :
     Expansion Env := do
+  if kind == .output && !isOutputIdentifier name then
+    throw s!"invalid OpenQASM public output name '{name}'"
   let n := size.getD 1
   if n == 0 then throw s!"empty register '{name}'"
   if env.names.contains name then throw s!"duplicate declaration '{name}'"
@@ -69,11 +87,15 @@ private def Env.declare (env : Env) (kind : Kind) (name : String) (size : Option
   let names := env.names.insert name ⟨kind, base, size⟩
   match kind with
   | .qubit => return { env with names, qubits := base + n }
-  | .bit => return { env with names, results := base + n, namedBits := env.namedBits + n }
+  | .bit => return { env with
+      names, results := base + n, namedBits := env.namedBits + n
+      localRegisters := env.localRegisters.push (name, size) }
   | .output =>
     reserve n
     let outputs := env.outputs ++ (Array.range n).map (base + ·)
-    return { env with names, results := base + n, outputs }
+    return { env with
+      names, results := base + n, outputs
+      publicRegisters := env.publicRegisters.push (name, size) }
 
 /-- Keep register shape separate from width. A singleton register is not a scalar. -/
 private structure Operand where
@@ -96,7 +118,7 @@ private def Env.resolve (env : Env) (r : Ref) (quantum : Bool) : Except String O
     if i ≥ n then throw s!"{r.name}[{i}] out of range (size {n})"
     return ⟨b.base + i, none, b.kind⟩
 
-private def resolveGate (name : String) (args : List α) (halfPi : α) :
+def resolveGate (name : String) (args : List α) (halfPi : α) :
     Except String (Gate × List α) := do
   match name with
   | "CX" => return (.cx, args)
@@ -124,10 +146,13 @@ private def Env.expandGate (env : Env) (name : String) (args : List α) (refs : 
     | .u3, [_, phi, lam] => (Gate.u, [negativeHalf phi, negativeHalf lam])
     | _, _ => (g, [])
   let phases := (offsets.filter (!isZero ·)).map fun a => make .gphase [a] []
-  reserve (n * (phases.length + 1))
+  -- The 3.0.0 reference CX is ctrl @ U(π,0,π), with phase on the control.
+  let legacyControlPhase := name == "CX"
+  reserve (n * (phases.length + (if legacyControlPhase then 2 else 1)))
   return (List.range n).flatMap fun i =>
     let wires := ops.map fun (o : Operand) => if o.width.isSome then o.base + i else o.base
-    phases ++ [make gate angles wires]
+    let before := if legacyControlPhase then [make .p [halfPi] (wires.take 1)] else phases
+    before ++ [make gate angles wires]
 
 private def scaleAngle (k : Rat) (a : IR.Angle) : IR.Angle :=
   a.map fun term => { term with factor := term.factor * k }
@@ -161,14 +186,18 @@ private def Env.arm (env : Env) (acts : List Action) : Expansion (List Operation
 private def Env.measureInto (env : Env) (src dest : Ref) : Expansion (Array Instruction) := do
   let qs ← env.resolve src true
   let rs ← env.resolve dest false
-  if rs.size != qs.size then throw "measurement width mismatch"
+  if rs.width != qs.width then throw "measurement shape mismatch"
   reserve qs.size
   return (Array.range qs.size).map fun i => .measure (qs.base + i) (rs.base + i)
 
 /-- Allocate addresses in declaration order, expand broadcasts, and check all
 accesses. Unassigned measurements write to private scratch slots. Terminal
 copies into output registers describe a projection of the final memory. -/
-private def Program.expand (p : Program) : Expansion LLVQM.Program := do
+private structure Expanded where
+  machine : LLVQM.Program
+  registers : List (String × Option Nat)
+
+private def Program.expand (p : Program) : Expansion Expanded := do
   let mut env : Env := {}
   let mut code := #[]
   let mut scratch : Std.TreeSet Nat := {}
@@ -201,7 +230,7 @@ private def Program.expand (p : Program) : Expansion LLVQM.Program := do
     | .copyOut dest src =>
       let ds ← env.resolve dest false
       let rs ← env.resolve src false
-      if ds.size != rs.size then throw "output width mismatch"
+      if ds.width != rs.width then throw "output shape mismatch"
       unless ds.kind == .output && rs.kind == .bit do throw "expected local bit to output copy"
       reserve ds.size
       for i in [:ds.size] do
@@ -215,7 +244,7 @@ private def Program.expand (p : Program) : Expansion LLVQM.Program := do
     else if env.outputs.isEmpty then do
       let written := (writtenResults body).filter (!scratch.contains ·)
       unless written.length == env.namedBits do
-        throw "LLVQM IR 1 requires a measurement for every implicit OpenQASM output bit"
+        throw "LLVQM requires a measurement for every implicit OpenQASM output bit"
       pure written
     else pure (env.outputs.toList.map fun r => projection.getD r r)
   -- Drop trailing, copy-only aliases from the machine result storage.
@@ -225,58 +254,163 @@ private def Program.expand (p : Program) : Expansion LLVQM.Program := do
     for _ in [:projection.size] do
       if !projection.contains (results - 1) || written.contains (results - 1) then break
       results := results - 1
-  return ← Circuit.validate ⟨env.qubits, results, body, outputs⟩
+  let registers := if suppress then [] else if env.outputs.isEmpty then env.localRegisters.toList
+    else env.publicRegisters.toList
+  return ⟨← Circuit.validate ⟨env.qubits, results, body, outputs⟩, registers⟩
 
 def defaultExpansionLimit : Nat := defaultIRImportLimit
 
 def Program.lowerWithLimit (p : Program) (limit : Nat) : Except String LLVQM.Program :=
-  p.expand.run' ⟨limit, none⟩
+  Expanded.machine <$> p.expand.run' ⟨limit, none⟩
 
 def Program.lower (p : Program) : Except String LLVQM.Program :=
   p.lowerWithLimit defaultExpansionLimit
 
+private def Expanded.toIR (expanded : Expanded) (exact : Option (Array IR.Call)) :
+    Except String IR.Module := do
+  let c := expanded.machine.circuit
+  c.checkIRExpansion
+  let mut calls := #[]
+  let mut gateCount := 0
+  let mut measured := #[]
+  let mut wireSlots : Std.TreeMap Nat Nat := {}
+  let mut memory : Std.TreeMap Nat Nat := {}
+  for inst in c.code do
+    match inst with
+    | .op (.gate gate args wires) =>
+      unless measured.isEmpty do throw "LLVQM requires terminal measurements"
+      gateCount := gateCount + 1
+      if exact.isNone then calls := calls.push (IR.Call.ofMachine gate args wires)
+    | .measure wire result =>
+      -- Repeated Z measurements on the same wire at the end have one outcome.
+      if let some slot := wireSlots[wire]? then
+        memory := memory.insert result slot
+      else
+        let slot := measured.size
+        measured := measured.push wire
+        wireSlots := wireSlots.insert wire slot
+        memory := memory.insert result slot
+    | .branch .. => throw "LLVQM cannot express feedback"
+    | .op (.reset _) => throw "LLVQM cannot express reset"
+    | .op (.barrier _) => throw "LLVQM cannot express a barrier"
+  let mut slots ← c.outputs.mapM fun r => do
+    let some slot := memory[r]? | throw "output has no terminal measurement"
+    return slot
+  let mut registers := []
+  for (name, width) in expanded.registers do
+    let (indices, rest) := slots.splitAt (width.getD 1)
+    registers := ⟨name, width, indices⟩ :: registers
+    slots := rest
+  unless slots.isEmpty do throw "inconsistent OpenQASM output registers"
+  let gates := exact.getD calls
+  unless gates.size == gateCount do throw "inconsistent exact OpenQASM gate trace"
+  let readout := if measured.isEmpty && registers.isEmpty then none else some registers
+  let p : IR.Program := {
+    qubits := (List.range c.qubits).map fun q => s!"q{q}"
+    code := gates.toList, outputs := measured.toList, readout }
+  p.validate
+
+def Program.toIR (p : Program) : Except String IR.Module := do
+  (← p.expand.run' ⟨defaultExpansionLimit, none⟩).toIR none
+
 def Program.toExactIR (p : Program) : Except String IR.Module := do
-  let (machine, state) ← p.expand.run ⟨defaultExpansionLimit, some #[]⟩
-  let m ← machine.toIR
-  let some calls := state.exactCalls | throw "missing exact OpenQASM calls"
-  unless calls.size == m.program.code.length do throw "inconsistent exact OpenQASM gate trace"
-  { m.program with code := calls.toList : IR.Program }.validate
+  let (expanded, state) ← p.expand.run ⟨defaultExpansionLimit, some #[]⟩
+  expanded.toIR state.exactCalls
 
-private def wire (i : Nat) : Ref := ⟨"q", some i⟩
-private def slot (i : Nat) : Ref := ⟨"c", some i⟩
+def isStandardGateName (name : String) : Bool :=
+  (["CX", "phase", "cphase", "u1", "u2"] ++ (Gate.all.filter (fun g => g != .u && g != .gphase)).map
+    Gate.name).contains name
 
-private def encodeGate (g : Gate) (angles : List Float) (qs : List Ref) : Statement :=
-  .action (.gate g.name angles qs)
+def Program.standardInclude (p : Program) : Bool :=
+  !p.statements.any fun
+    | .declare _ name .. => isStandardGateName name
+    | _ => false
 
-private def encodeStmt : Instruction → Except String (List Statement)
-  | .op (.gate g args qs) =>
-    let refs := qs.map wire
-    match g, args with
-    | .u, [theta, phi, lam] | .u3, [theta, phi, lam] =>
+def freshName (used : Std.TreeSet String) (base : String) : String := Id.run do
+  if !used.contains base then return base
+  for n in [:used.size + 1] do
+    let name := s!"{base}_{n}"
+    if !used.contains name then return name
+  return base -- The loop tests more distinct names than the size of the set.
+
+private structure Layout where
+  wire : Nat → Ref
+  declarations : List Statement
+  readout : List Statement
+  stdgates : Bool
+
+private def layout (p : IR.Program) : Layout := Id.run do
+  let outputs := p.outputRegisters
+  let names := Std.TreeSet.ofList (outputs.map (·.name))
+  let quantum := freshName names "q"
+  let scratch := freshName (names.insert quantum) "c"
+  let wire := fun i => ⟨quantum, some i⟩
+  let slot := fun i => Ref.mk scratch (some i)
+  let qubits := if p.qubits.isEmpty then [] else [.declare .qubit quantum (some p.qubits.length)]
+  let count := p.outputs.length
+  if p.readout.isNone then
+    let bits := if count == 0 then [] else [.declare .bit scratch (some count)]
+    return ⟨wire, qubits ++ bits, p.outputs.mapIdx (fun i q => .measure (wire q) (some (slot i))), true⟩
+  let mut destinations : Array (Array Ref) := Array.replicate count #[]
+  for r in outputs do
+    for (i, result) in r.slots.zipIdx do
+      let dest := Ref.mk r.name (r.width.map (fun _ => i))
+      destinations := destinations.modify result (·.push dest)
+  let localBits := if destinations.any (·.size > 1) then [.declare .bit scratch (some count)] else []
+  let publicBits := outputs.map fun r => Statement.declare .output r.name r.width
+  let mut measures := #[]
+  let mut copies := #[]
+  for (q, i) in p.outputs.zipIdx do
+    let targets := destinations[i]!
+    let dest := if targets.size > 1 then some (slot i) else targets[0]?
+    measures := measures.push (Statement.measure (wire q) dest)
+    if targets.size > 1 then
+      for target in targets do copies := copies.push (Statement.copyOut target (slot i))
+  return ⟨wire, qubits ++ localBits ++ publicBits, measures.toList ++ copies.toList,
+          !(outputs.any (isStandardGateName ·.name))⟩
+
+private def encodeUnitary (stdgates : Bool) (make : String → List α → List Ref → Action)
+    (negativeHalf : α → α) (isZero : α → Bool) (g : Gate) (args : List α) (qs : List Ref) :
+    List Statement := Id.run do
+  let gate := fun g args refs => Statement.action (make (Gate.name g) args refs)
+  let phases := fun angles => (angles.filter (!isZero ·)).map fun a => gate .gphase [negativeHalf a] []
+  match g, args with
+  | .u, [theta, phi, lam] | .u3, [theta, phi, lam] =>
+    if stdgates then
+      let offsets := if g == .u3 then phases args else []
       -- In application order, P(λ), Ry(θ), P(φ) implements LLQ U.
-      let phases := if g == .u3 then
-          (args.filter (· != 0)).map fun a => encodeGate .gphase [-a / 2] []
-        else []
-      .ok (phases ++ [encodeGate .p [lam] refs, encodeGate .ry [theta] refs,
-                      encodeGate .p [phi] refs])
-    | _, _ => .ok [encodeGate g args refs]
-  | .measure q r => .ok [.measure (wire q) (some (slot r))]
-  | _ => .error "unexpected instruction in LLQ lowering"
+      return offsets ++ [gate .p [lam] qs, gate .ry [theta] qs, gate .p [phi] qs]
+    -- Undo the built-in U phase in addition to applying LLQ u3's phase.
+    let offsets := if g == .u3 then theta :: args else [theta]
+    return phases offsets ++ [gate .u args qs]
+  | _, _ => return [gate g args qs]
 
 end LLVQM.OpenQASM
 
 namespace LLVQM.IR
 
-/-- Emit the canonical registers for a checked LLQ module. Lowering assigns
-    every terminal measurement a result slot in public readout order. -/
-def Module.toOpenQASM (m : Module) (bindings : Bindings := []) :
+/-- Compatibility adapter for binary64 consumers. -/
+def Module.encodeBinaryOpenQASM (m : Module) (bindings : Bindings := []) :
     Except String OpenQASM.Program := do
   let c := (← m.lower bindings).circuit
-  let qubits := if c.qubits == 0 then [] else [OpenQASM.Statement.declare .qubit "q" (some c.qubits)]
-  let bits := if c.results == 0 then [] else [OpenQASM.Statement.declare .bit "c" (some c.results)]
-  let code ← c.code.mapM OpenQASM.encodeStmt
-  let encoded : OpenQASM.Program := ⟨qubits ++ bits ++ code.flatten⟩
+  let layout := OpenQASM.layout m.program
+  let gates := c.code.filterMap fun
+    | .op (.gate g args qs) => some (g, args, qs)
+    | _ => none
+  let code := gates.flatMap fun (g, args, qs) => OpenQASM.encodeUnitary layout.stdgates
+    .gate (fun a => -a / 2) (· == 0) g args (qs.map layout.wire)
+  let encoded : OpenQASM.Program := ⟨layout.declarations ++ code ++ layout.readout⟩
   (← encoded.lower).circuit.checkIRExpansion
+  return encoded
+
+/-- Emit OpenQASM without using the binary64 lowering path. -/
+def Module.encodeOpenQASM (m : Module) (bindings : Bindings := []) : Except String OpenQASM.Program := do
+  let calls ← m.bindCalls bindings
+  let layout := OpenQASM.layout m.program
+  let code := calls.flatMap fun c => OpenQASM.encodeUnitary layout.stdgates .exactGate
+    (OpenQASM.scaleAngle (-1/2)) (List.all · (·.factor == 0)) c.gate c.args (c.wires.map layout.wire)
+  let encoded : OpenQASM.Program := ⟨layout.declarations ++ code ++ layout.readout⟩
+  discard encoded.toExactIR
   return encoded
 
 end LLVQM.IR

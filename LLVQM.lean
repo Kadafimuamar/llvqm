@@ -21,11 +21,7 @@ theorem IR.Module.lower_toQIR (m : IR.Module) (bindings : IR.Bindings) :
 def QIR.Module.toIR (source : QIR.Module) : Except String IR.Module := do
   (← source.lower).toIR
 
-def OpenQASM.Program.toIR (source : OpenQASM.Program) : Except String IR.Module := do
-  (← source.lower).toIR
-
-def OpenQASM.readIR (source : String) : Except String IR.Module :=
-  OpenQASM.parse source >>= OpenQASM.Program.toIR
+def OpenQASM.readIR := OpenQASM.readExactIR
 
 def QIR.readIR (source : String) (mode : QIR.ReadMode := .strict) : Except String IR.Module :=
   QIR.parse source mode >>= QIR.Module.toIR

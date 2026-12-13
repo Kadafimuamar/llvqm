@@ -6,7 +6,7 @@ open LLVQM
 
 private def usage := "LLVQM IR (.llq) and quantum circuit transpiler\n" ++
   "Usage: llvqm (inspect-ir | to-ir | to-qir | to-qasm | to-qiskit) " ++
-  "[--from ir|qir|qasm|qiskit] [--bind NAME=ANGLE] [--legacy-qir] [--exact-qasm] INPUT [-o OUTPUT]\n" ++
+  "[--from ir|qir|qasm|qiskit] [--bind NAME=ANGLE] [--legacy-qir] [--binary64-qasm] INPUT [-o OUTPUT]\n" ++
   "       llvqm verify INPUT\n" ++
   "       llvqm opt [--passes=PIPELINE] [--verify-each] [--time-passes] [--json]\n" ++
   "                 [--print-ir-before-all] [--print-ir-after-all] INPUT [-o OUTPUT]\n" ++
@@ -19,7 +19,7 @@ private def usage := "LLVQM IR (.llq) and quantum circuit transpiler\n" ++
 private def inspectIR (p : IR.Program) : String := Id.run do
   let features (fs : List IR.Feature) :=
     if fs.isEmpty then "none" else String.intercalate ", " (fs.map IR.Feature.name)
-  let mut lines := #[s!"LLVQM IR 1, theory {p.theory.getD "(inferred)"}",
+  let mut lines := #[s!"LLVQM IR {if p.readout.isSome then 2 else 1}, theory {p.theory.getD "(inferred)"}",
     s!"required features: {features p.needs}", s!"assumed features: {features p.assumptions}",
     if decide p.Standard then "standard complex model available"
     else "checked conditionally, model existence is a separate proof"]
@@ -31,7 +31,9 @@ private def inspectIR (p : IR.Program) : String := Id.run do
   for c in p.code do
     lines := lines.push (String.intercalate " " (["gate", c.gate.name] ++
       c.args.map IR.Angle.render ++ c.wires.map toString))
-  return String.intercalate "\n" (lines.push s!"readout: {p.outputs}").toList ++ "\n"
+  for r in p.outputRegisters do
+    lines := lines.push s!"output {r.name} {r.shape} {r.slots}"
+  return String.intercalate "\n" (lines.push s!"readout: {p.publicWires}").toList ++ "\n"
 
 private inductive Format where
   | ir | qir | qasm | qiskit
@@ -74,7 +76,7 @@ private structure Options where
   format : Option Format := none
   bindings : IR.Bindings := []
   reader : QIR.ReadMode := .strict
-  exactQASM : Bool := false
+  binaryQASM : Option Bool := none
 
 private def options (o : Options) : List String → Except String (Options × List String)
   | "--from" :: name :: rest => do
@@ -85,12 +87,18 @@ private def options (o : Options) : List String → Except String (Options × Li
     let [name, value] := pair.splitOn "=" | throw "expected --bind NAME=ANGLE"
     options {o with bindings := (name, value) :: o.bindings} rest
   | "--legacy-qir" :: rest => options {o with reader := .legacy} rest
-  | "--exact-qasm" :: rest => options {o with exactQASM := true} rest
+  | "--exact-qasm" :: rest => do
+    if o.binaryQASM == some true then throw "conflicting OpenQASM numeric modes"
+    options {o with binaryQASM := some false} rest
+  | "--binary64-qasm" :: rest => do
+    if o.binaryQASM == some false then throw "conflicting OpenQASM numeric modes"
+    options {o with binaryQASM := some true} rest
   | args => .ok (o, args)
 
 private def validateOptions (cmd : Command) (format : Format) (o : Options) : Except String Unit := do
   if o.reader == .legacy && format != .qir then throw "--legacy-qir requires QIR input"
-  if o.exactQASM && format != .qasm then throw "--exact-qasm requires OpenQASM input"
+  if o.binaryQASM.isSome && format != .qasm then
+    unless cmd matches .convert .qasm do throw "OpenQASM numeric modes require OpenQASM input or output"
   if !o.bindings.isEmpty then
     match cmd with
     | .convert target =>
@@ -108,7 +116,7 @@ private def textInput (input : ByteArray) : Except String String := do
 private def loadIR (format : Format) (input : ByteArray) (o : Options) : IO IR.Module :=
   match format with
   | .ir => checked (textInput input >>= fromIR)
-  | .qasm => checked (textInput input >>= if o.exactQASM then OpenQASM.readExactIR else OpenQASM.readIR)
+  | .qasm => checked (textInput input >>= if o.binaryQASM == some true then OpenQASM.readBinaryIR else OpenQASM.readIR)
   | .qir => checked (textInput input >>= (QIR.readIR · o.reader))
   | .qiskit => Qiskit.readIR input
 
@@ -116,7 +124,9 @@ private def emitIR (cmd : Command) (m : IR.Module) (o : Options) : IO ByteArray 
   match cmd with
   | .inspect _ => return (inspectIR m.program).toUTF8
   | .convert .ir => return (toIR m).toUTF8
-  | .convert .qasm => return (← checked (m.toOpenQASM o.bindings)).render.toUTF8
+  | .convert .qasm =>
+    let encoded := if o.binaryQASM == some true then m.toBinaryOpenQASM o.bindings else m.toOpenQASM o.bindings
+    return (← checked encoded).render.toUTF8
   | .convert .qir => return (← checked (m.toQIR o.bindings)).render.toUTF8
   | .convert .qiskit => Qiskit.writeIR m o.bindings
 
@@ -191,7 +201,8 @@ private def optimizerJSON (m : IR.Module) : String := Id.run do
   let result := Lean.Json.mkObj
     [("schema_version", Lean.toJson (1 : Nat)), ("llq", Lean.toJson m.render),
      ("gate_names", Lean.toJson (Gate.all.map Gate.name)), ("qubits", Lean.toJson p.qubits),
-     ("gates", Lean.toJson gates), ("outputs", Lean.toJson p.outputs)]
+     ("gates", Lean.toJson gates), ("measurements", Lean.toJson p.outputs.length),
+     ("outputs", Lean.toJson p.publicWires)]
   return result.compress ++ "\n"
 
 private def processLLQ (input : String) (opt : Option OptOptions) : IO UInt32 := do

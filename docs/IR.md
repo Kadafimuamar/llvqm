@@ -44,12 +44,13 @@ position, gate name and missing feature.
 
 Use one statement per line. Whitespace separates fields. A `#` starts a
 comment through the end of its line. Blank lines and comments may occur
-anywhere. The first nonempty line must be `llq 1`. The following grammar
+anywhere. The first nonempty line must be `llq 1` or `llq 2`. The following grammar
 uses brackets for optional fields, braces for repetition and quoted literals
 for exact spellings.
 
 ```text
-file        = "llq" "1" [theory] {declaration} {gate} {measurement}
+file        = "llq" "1" body | "llq" "2" body [readout]
+body        = [theory] {declaration} {gate} {measurement}
 theory      = "theory" name
 declaration = "use" feature
             | "op" name nat
@@ -60,6 +61,9 @@ declaration = "use" feature
 feature     = "hadamard" | "phase" | "cyclotomic" | "half"
 gate        = "gate" gateName {angleExpr} {wireName}
 measurement = "measure" wireName
+readout     = "readout" {"output" name shape {slot}}
+shape       = "bit" | "bit[" positiveNat "]"
+slot        = nat
 angleExpr   = piece {"+" piece}
 piece       = (integer | ["-"] generator | integer "*" generator) ["/" positiveNat]
 generator   = "pi" | "π" | parameterName
@@ -73,12 +77,31 @@ before using them. All declarations precede all gates and measurements.
 
 Qubits are allocated in declaration order and initialized to zero.
 Gate operands start with the required angles and end with distinct wire
-names, controls first. Each measurement appends one bit to the result,
-in source order. Each wire can be measured once. Unobserved wires are
-summed out. No measurement gives the single empty readout. LLVQM IR 1 covers
-unitary circuits followed by terminal readout. It omits reset, mid-circuit
-control, barriers and timing. See [machine adapters](#machine-adapters) for
-the supported QIR and OpenQASM conversions.
+names, controls first. Each terminal measurement appends one internal slot.
+Slots are numbered from zero. Each wire appears at most once in this list.
+With positional `llq 1` readout, all slots are public in measurement order.
+LLVQM emits `llq 2` when a `readout` section specifies the public results.
+Each `output` declares a unique name, a scalar or array shape, and one slot
+per bit in index order. A slot can appear in several outputs or be private.
+`readout` without any `output` lines declares zero public results. The
+physical measurements still contribute to the final quantum state.
+
+```text
+llq 2
+qubit a
+qubit b
+gate h a
+gate h b
+measure a
+measure b
+readout
+output answer bit 0
+output copy bit[1] 0
+```
+
+`answer` and `copy[0]` receive the same measurement value from `a`. The
+measurement of `b` is private. See [machine adapters](#machine-adapters)
+for the supported external conversions.
 
 ## Coefficients and obligations
 
@@ -179,7 +202,7 @@ def pair : IR.Program where
 example (m : IR.Module) : fromIR (toIR m) = .ok m := m.parse_render
 ```
 
-The header remains `llq 1`. The old command `inspect-llq` and entry points
+Files with positional output still use `llq 1`. The old command `inspect-llq` and entry points
 `LLVQM.LLQ` and `LLVQM.LLQ.Checker` remain available for compatibility.
 They re-export the legacy declarations, including qualified names such as
 `LLVQM.LLQ.Call.gate`, `LLVQM.LLQ.Term.var` and `LLVQM.LLQ.readTerm_sound`.
@@ -206,21 +229,18 @@ external input goes through checked LLQ before an external backend runs.
 * Repeat `--bind NAME=ANGLE` for each parameter used in the circuit.
   Each value must be a closed IR expression, for example `-pi/3+1/2`.
   Missing, duplicate and undeclared bindings are errors. The compiler
-  collects rational radians and π coefficients separately. It reduces the
-  π coefficient exactly using the period of each gate argument. The backend
-  evaluates and rounds the result to binary64. Non-finite results fail
-  machine validation. Each measured wire gets a fresh result slot in the
-  specified order.
-* `to-ir` on QIR, OpenQASM or Qiskit imports gates and terminal measurements.
-  Each wire can be measured once. Every measurement must have exactly one
-  distinct public result slot. LLQ lists the measured wires in public
-  result order, using the QIR output schema, OpenQASM output order, or
-  Qiskit classical bit index order. Without explicit OpenQASM outputs, all
-  declared bits are public and each needs a measurement. The adapters reject
-  reset, barriers, feedback, mid-circuit measurements and incompatible projections.
-  `Program.toIR` bounds the sum of qubit and instruction counts to 100,000
-  by default because the IR names each wire. OpenQASM export checks that the
-  generated circuit fits the same bound after gate decomposition.
+  collects rational radians and π coefficients separately. OpenQASM export
+  writes exact expressions by default. For numerical adapters, lowering
+  reduces symbolic π by the gate's phase-sensitive period and evaluates the
+  resulting angle in binary64. Non-finite results fail machine validation.
+* OpenQASM import preserves typed public outputs and the terminal
+  measurement projection in `llq 2`. QIR uses numeric result slots and
+  preserves the recording order. A one-to-one QIR readout imports as positional
+  `llq 1`. QIR readout with copied or private results imports as `llq 2`,
+  with a generated `out` register for any recorded results. QPY requires a
+  one-to-one public readout and uses its flat bit order. The adapters diagnose reset,
+  barriers, feedback and mid-circuit measurements. OpenQASM applies its
+  expansion limits on import and export.
 * The QPY adapter requires Qiskit 2.6.3 or a later stable release. It checks
   the installed version before importing Qiskit and runs the selected Python
   interpreter in isolated mode.
@@ -229,16 +249,16 @@ external input goes through checked LLQ before an external backend runs.
   `884279719003555/562949953421312` radians. Signed zeros both become zero.
   Imported programs infer their coefficient requirements and use generated
   wire names. Keep the original IR to preserve symbolic π and user equations.
-* `--exact-qasm` selects an exact interpretation of supported OpenQASM 3
-  angle expressions. It reads decimals and scientific notation as rational
+* The default OpenQASM interpretation reads decimals and scientific notation as rational
   radians, keeps `pi` and `tau` as formal multiples of π, and preserves the
   phase factors introduced by OpenQASM gate conventions. Addition,
   subtraction, and scaling by rational constants preserve the affine form.
   Integer-only division follows the existing parser's floor division.
   Expressions outside this affine fragment are rejected. Formal π introduces
-  the LLQ cyclotomic requirement. The option interprets the source spelling;
-  it can give a different exact circuit from the binary64 interpretation of
-  the same angle literals. QIR and QPY values retain their encoded dyadics.
+  the LLQ cyclotomic requirement. The existing `--exact-qasm` flag selects
+  the same mode. Use `--binary64-qasm` in both directions when exchanging
+  evaluated binary64 values with numerical tools. Its flat input syntax
+  follows the numerical adapter. QIR and QPY values retain their encoded dyadics.
 
 ### Periods and global phase
 
@@ -249,8 +269,10 @@ by exp(−i(φ+λ)/2), and `u2` uses the same convention with θ = π/2.
 OpenQASM import makes these phases explicit. When writing OpenQASM, LLQ
 `U` is emitted as `p(λ)`, `ry(θ)`, then `p(φ)`, with the additional
 global phase for LLQ `u3` emitted as `gphase`.
+Uppercase `CX` uses the reference controlled `U(π, 0, π)`, including its
+relative phase on the control. Lowercase `cx` is the controlled Pauli X.
 [OpenQASM built-in gates](https://openqasm.com/versions/3.0/language/gates.html#built-in-gates) ·
-[OpenQASM reference standard gates](https://github.com/openqasm/openqasm/blob/main/examples/stdgates.inc)
+[OpenQASM 3.0.0 reference standard gates](https://github.com/openqasm/openqasm/blob/3.0.0/examples/stdgates.inc)
 
 Only numerical lowering reduces the symbolic π term. The IR printer and
 formal semantics keep the original angle. The periods below preserve all

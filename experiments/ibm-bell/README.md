@@ -55,7 +55,10 @@ The integration tests compare every QIR, OpenQASM and QPY conversion through
 local simulator. They also check
 parameter binding in [rotations.llq](../../examples/rotations.llq).
 The tests compare full matrices for large symbolic angles and `u3` and check
-readout order in QPY. They reject feedback at the LLQ boundary. Other negative
+readout order in QPY. The OpenQASM round trip also checks phase-sensitive static
+expansion and parses the emitted typed outputs and measurement copies with the
+reference parser. The literal Bell certificates use the binary64 adapter.
+The tests reject feedback at the LLQ boundary. Other negative
 controls include a missing basis change, an added global phase and an incomplete
 proof in a temporary copy. With both `llvm-as` and `llvm-dis` on PATH, the
 conversion tests also pass through bitcode.

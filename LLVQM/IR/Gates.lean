@@ -64,6 +64,18 @@ def ry (d : Scalars R) (a : Affine) : Mat R :=
 
 def u (d : Scalars R) (a b c : Affine) := turn d b * ry d a * turn d c
 
+/-- OpenQASM's built-in U applies the half-angle phase to the LLQ U matrix.
+The identity holds for the complete matrix, including its global phase. -/
+theorem openQASM_U (d : Scalars R) (theta phi lam : Affine) :
+    global d ((1/2 : ℚ) • theta) * u d theta phi lam =
+      spin d theta • (turn d phi * ry d theta * turn d lam) := by
+  have half : (1/2 : ℚ) • theta + (1/2 : ℚ) • theta = theta := by
+    rw [← add_smul]
+    norm_num
+  ext i j
+  simp only [global, phases, u, diagonal_mul, half]
+  rfl
+
 theorem unit_two {a b c d : R} (ha : star a = a) (hb : star b = b)
     (hc : star c = c) (hd : star d = d) (e : c*c + a*a = 1)
     (f : d*d + b*b = 1) (g : c*d + a*b = 0) :

@@ -2,12 +2,23 @@ import unittest
 
 import numpy as np
 
-from llvqm_rl.benchmarks import Benchmark, modular_multiply_21, padded
+from llvqm_rl.benchmarks import Benchmark, evaluation_benchmarks, modular_multiply_21, padded, training_benchmarks
 from llvqm_rl.client import Gate, LLVQMClient
 from llvqm_rl.complex_experiment import _environment, _oracle, _signals
 
 
 class ComplexExperiment(unittest.TestCase):
+    def test_training_substrate_is_disjoint_from_evaluation_families(self):
+        training = training_benchmarks(1729)
+        evaluation = evaluation_benchmarks(1730)
+        self.assertEqual(len(training), 6)
+        self.assertEqual({len(case.gates) for case in training}, {432})
+        training_gates = {gate.name for case in training for gate in case.gates}
+        self.assertEqual(training_gates, {"rx", "rz", "cz", "x", "cx", "ccx"})
+        for case in evaluation:
+            with self.subTest(case=case.name):
+                self.assertIn("cp", {gate.name for gate in case.gates})
+
     def test_controlled_modular_multiplication_on_every_work_basis_state(self):
         for multiplier in (2, 4, 16):
             gates = modular_multiply_21(multiplier, 0, (1, 2, 3, 4, 5), (6, 7, 8))

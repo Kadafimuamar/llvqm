@@ -38,9 +38,9 @@ def check_source_round_trips(inputs):
     for path, data in inputs.items():
         if data != path.read_bytes():
             raise RuntimeError(f"{path} changed during verification")
-        ir = convert("to-ir", "--from", "qasm", source=data)
+        ir = convert("to-ir", "--from", "qasm", "--binary64-qasm", source=data)
         qir = convert("to-qir", source=ir)
-        if convert("to-qasm", "--from", "qir", source=qir) != data:
+        if convert("to-qasm", "--from", "qir", "--binary64-qasm", source=qir) != data:
             raise ValueError(f"LLVQM text round trip failed for {path.name}")
     return {path.stem: data for path, data in inputs.items()}
 

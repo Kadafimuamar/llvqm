@@ -18,12 +18,6 @@ from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from mqt.bench import BenchmarkLevel, get_benchmark
-from mqt.bench.output import OutputFormat, write_circuit
-from qiskit import qasm2, qpy, transpile
-from qiskit.transpiler.passes import RemoveBarriers
-
-
 HERE = Path(__file__).resolve().parent
 SEED = 1729
 BASIS = "x h z s sdg t tdg sx rx ry rz p cx cz swap ccx cp crz".split()
@@ -50,12 +44,17 @@ def store(directory, data):
 
 
 def qpy_dump(circuit):
+    from qiskit import qpy
+
     stream = BytesIO()
     qpy.dump(circuit, stream)
     return stream.getvalue()
 
 
 def mqt_export(circuit, fmt, level):
+    from mqt.bench.output import OutputFormat, write_circuit
+    from qiskit import qpy
+
     stream = BytesIO() if fmt == OutputFormat.QPY else StringIO()
     write_circuit(circuit, stream, level, fmt)
     result = stream.getvalue()
@@ -80,14 +79,13 @@ def add_phase(qasm, phase):
     return qasm.replace(anchor, anchor + f"gphase({Decimal.from_float(phase):f});\n".encode(), 1)
 
 
-def circuit_details(llq):
-    wires = []
+def circuit_details(circuit):
+    qubits = len(circuit["qubits"])
     gates = Counter()
     angle_tokens = []
     phases = []
-    measured = []
-    parents = []
-    depths = []
+    parents = list(range(qubits))
+    depths = [0] * qubits
     active = set()
 
     def root(q):
@@ -96,37 +94,29 @@ def circuit_details(llq):
             q = parents[q]
         return q
 
-    for line in llq.decode().splitlines():
-        fields = line.split()
-        match fields:
-            case ["qubit", name]:
-                wires.append(name)
-                parents.append(len(parents))
-                depths.append(0)
-            case ["gate", name, *operands]:
-                gates[name] += 1
-                angles = [term for term in operands if not term.startswith("q")]
-                angle_tokens.extend(angles)
-                if name == "gphase":
-                    phases.extend(angles)
-                indices = [int(term[1:]) for term in operands if term.startswith("q")]
-                if indices:
-                    active.update(indices)
-                    level = 1 + max(depths[q] for q in indices)
-                    for q in indices:
-                        depths[q] = level
-                        parents[root(q)] = root(indices[0])
-            case ["measure", name]:
-                measured.append(int(name[1:]))
+    for gate in circuit["gates"]:
+        name, angles, indices = gate["name"], gate["angles"], gate["wires"]
+        gates[name] += 1
+        angle_tokens.extend(angles)
+        if name == "gphase":
+            phases.extend(angles)
+        if indices:
+            active.update(indices)
+            level = 1 + max(depths[q] for q in indices)
+            for q in indices:
+                depths[q] = level
+                parents[root(q)] = root(indices[0])
     components = Counter(root(q) for q in active)
-    return {"qubits": len(wires), "gates": gates.total(), "logical_depth": max(depths, default=0),
+    return {"qubits": qubits, "gates": gates.total(), "logical_depth": max(depths, default=0),
             "largest_active_component": max(components.values(), default=0),
-            "gate_counts": dict(sorted(gates.items())), "measurements": len(measured),
-            "ordered_readout_sha256": digest(json.dumps(measured).encode())}, angle_tokens, phases
+            "gate_counts": dict(sorted(gates.items())), "measurements": circuit["measurements"],
+            "ordered_readout_sha256": digest(json.dumps(circuit["outputs"]).encode())}, angle_tokens, phases
 
 
 def binary64_args(data, fmt):
     if fmt == "qiskit":
+        from qiskit import qpy
+
         circuit, = qpy.load(BytesIO(data))
         if circuit.global_phase:
             yield Fraction.from_float(float(circuit.global_phase))
@@ -178,14 +168,14 @@ class Pilot:
             if fmt == "qir":
                 checked_command([self.llvm_as, "-o", os.devnull, "-"], payload)
             llq = checked_command([self.cli, "to-ir", "--from", fmt, *options, "-"], payload)
-            checked_command([self.cli, "verify", "-"], llq)
+            circuit = json.loads(checked_command([self.cli, "opt", "--json", "-"], llq))
         except subprocess.CalledProcessError as exc:
             diagnostic = exc.stderr.decode(errors="replace").strip()
             return {**row, "status": "rejected", "reason": error_kind(diagnostic), "diagnostic": diagnostic}
         except subprocess.TimeoutExpired:
             return {**row, "status": "rejected", "reason": "timeout"}
 
-        metrics, angles, phases = circuit_details(llq)
+        metrics, angles, phases = circuit_details(circuit)
         if fmt == "qasm":
             if phase is not None and [Fraction(x) for x in phases] != ([phase] if phase else []):
                 raise ValueError(f"Global phase audit failed for {instance}")
@@ -204,6 +194,11 @@ class Pilot:
                 "formal_pi_angles": sum("pi" in angle for angle in angles)}
 
     def from_mqt(self, family, width):
+        from mqt.bench import BenchmarkLevel, get_benchmark
+        from mqt.bench.output import OutputFormat
+        from qiskit import transpile
+        from qiskit.transpiler.passes import RemoveBarriers
+
         instance = f"mqt-bench/{family}-{width}"
         original = get_benchmark(family, BenchmarkLevel.ALG, width, seed=SEED)
         raw = mqt_export(original, OutputFormat.QPY, BenchmarkLevel.ALG)
@@ -231,6 +226,8 @@ class Pilot:
         return rows
 
     def from_benchpress(self, checkout, path):
+        from qiskit import qasm2
+
         instance = "qiskit-benchpress/" + Path(path).stem
         family = Path(path).parent.name
         revision = self.sources["qiskit-benchpress"]["revision"]

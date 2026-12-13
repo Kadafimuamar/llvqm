@@ -135,20 +135,16 @@ lake env lean -DwarningAsError=true experiments/ibm-bell/Verify.lean
 
 ## LLVQM IR and the machine
 
-[LLVQM IR 1](docs/IR.md) covers all 29 gates and terminal readout.
-`to-ir` on a `.llq` file writes a checked canonical form, preserving its
-theory and exact angles. Use `--exact-qasm` for a rational and formal-π
-interpretation of supported OpenQASM 3 source expressions. The
-[lowering pass](LLVQM/Lowering.lean) selects
-the standard complex model for supported theories and converts bound angles
-to binary64 radians for execution. Import from QIR, OpenQASM or Qiskit recovers
-the exact dyadic values already stored by those front ends. Original symbols,
-equations and expressions such as `pi/4` cannot be recovered from a double.
+[LLVQM IR](docs/IR.md) supports unitary circuits with terminal measurements.
+`llq 2` records public output names and shapes separately from the physical
+measurements. The CLI also reads and writes positional `llq 1` circuits.
+`to-ir` on either format checks and canonicalizes the file.
 
-Transpilation covers unitary gates with terminal readout. It rejects reset,
-barriers, feedback, mid-circuit measurements and readout that drops or repeats
-measurements. The machine can execute those operations when built from a
-checked machine program. [Adapter rules](docs/IR.md#machine-adapters)
+OpenQASM import and export use rational radians and symbolic π by default.
+Use `--binary64-qasm` for numeric tools that exchange binary64 angles. The
+[machine lowering pass](LLVQM/Lowering.lean) converts closed angles to
+binary64 radians for execution. Import from QIR or QPY recovers the exact
+dyadic values encoded by those formats. [Adapter rules](docs/IR.md#machine-adapters)
 
 ## Lean API
 
@@ -290,43 +286,50 @@ certificates after `lake build`, run
 
 The [reader](LLVQM/OpenQASM/Text.lean) accepts an optional
 `OPENQASM 3;`, `3.0`, or `3.1` header, comments, and an optional
-`include "stdgates.inc";`. Standard gate names are always available.
-The writer emits OpenQASM 3.0.
+`include "stdgates.inc";`. The reader also recognizes standard gate names
+as a convenience for headerless input. The writer emits OpenQASM 3.0.
 
-- Scalar and fixed-size `qubit` and `bit` declarations, decimal indices,
-  register broadcasts, and legacy `qreg` and `creg` declarations.
-- `U`, `gphase`, and the [standard gates](https://openqasm.com/versions/3.1/language/standard_library.html)
-  including controlled gates, adjoints, swaps, and legacy aliases. Angles
-  support decimal and scientific notation, `pi`, `π`, `tau`, `τ`, parentheses,
-  unary signs, and `+`, `-`, `*`, `/`. Integer subexpressions use exact
-  integers, with floor division as in the pinned Qiskit importer. Thus
-  `1/2*pi` is zero and `1.0/2*pi` is π/2. Mixed arithmetic and the final
-  conversion to radians use binary64.
-- Register or scalar measurement by assignment, bit declaration initializer,
-  or arrow syntax. Each measured wire becomes one result in the LLQ readout.
+- Scalar and fixed-size `qubit` and `bit` declarations, register broadcasts,
+  and legacy `qreg` and `creg` declarations. Register and gate names use ASCII
+  identifiers.
+- `U`, `gphase`, and the gates from the [OpenQASM 3.0.0 reference `stdgates.inc`](https://github.com/openqasm/openqasm/blob/3.0.0/examples/stdgates.inc).
+  Decimal and scientific literals denote rational radians, and `pi`, `π`,
+  `tau` and `τ` retain symbolic π. Parentheses, unary signs, `+`, `-`, `*`
+  and `/` are supported when the result is affine in π. Integer-only division
+  uses floor division. For example, `1/2*pi` is zero and `1.0/2*pi` is π/2.
+- In the exact mode, named gate definitions, `ctrl`, `negctrl`, `inv`, integer
+  `pow`, and finite integer `for` ranges or sets expand into existing gates.
+  Gate parameters are angles. The expander resolves them, visible compile-time
+  integer constants, and indexed operands at compile time.
+- Terminal scalar and whole-register measurements by assignment, initializer
+  or arrow syntax. Public output names, scalar or array types, and declaration
+  and index order survive the round trip. A final copy from a local result
+  into each of several public bits preserves their correlation. A measurement
+  with no public result still takes place.
 
-[Lowering](LLVQM/OpenQASM/Basic.lean) flattens registers in declaration order.
-Explicit `output bit` declarations select results. In their absence, the
-default is all declared classical bits in address order. LLQ import requires
-every public bit to have a terminal measurement, so an unwritten implicit
-output bit is an error. Each terminal measurement must correspond to exactly
-one public result. The writer emits one classical register with one slot per
-measurement, in public result order.
+[Lowering](LLVQM/OpenQASM/Basic.lean) flattens quantum registers in declaration
+order. Explicit `output bit` declarations select public results. In their
+absence, all declared classical bits are public. Every public bit in this
+subset must resolve to a terminal measurement. On export, LLVQM uses explicit
+named outputs when the file carries their declarations. It rejects names that
+are reserved in OpenQASM. If a public name also names a standard gate, the
+writer emits the necessary gate definitions under fresh names in place of the
+standard-library include.
 
 The reader accounts for the global-phase conventions of OpenQASM `U` and
-`stdgates.inc`'s `u2` and `u3`. The writer expresses LLQ `U` and `u3` as
-phase gates and a Y rotation, with any global phase emitted explicitly.
+`stdgates.inc`'s `u2` and `u3`. The writer emits any global phase explicitly.
+It writes terminating rational angles as exact decimal literals.
 
-The reader has a cumulative budget of 100,000 expansion units. Gates and
-measurements each cost one unit per expanded instruction, including
-generated phase instructions. Each declared
-output bit and each copied output bit costs one unit. LLQ import also caps
-the combined number of qubits and instructions. Its OpenQASM backend checks
-the emitted program against the reader's budget.
+Both static elaboration and expansion use a 100,000-unit budget. Gate and
+measurement broadcasts, generated phase instructions, and output copies
+count toward the budget. LLQ import also bounds the combined number of
+qubits and instructions. The writer checks the expanded form it will emit.
 
-User-defined gates, gate modifiers, runtime arithmetic, loops, general
-assignments, timing, and calibration are outside this subset. LLQ imports
-use generated names and numerical gate angles.
+The round-trip contract covers the full unitary, including global phase, and
+the terminal measurement operation with its public outputs. Mid-circuit
+measurements, reset, feedback, runtime arithmetic, timing and calibration are
+outside this subset. `--binary64-qasm` supports the flat gate syntax used by
+the numerical adapters.
 
 ### Qiskit
 

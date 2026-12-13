@@ -25,7 +25,7 @@ corpus-driven rule discovery loop.
 
 ## Select the next action with an LLM
 
-1. **Export `.llq` to OpenQASM 3.0.** Run `llvqm to-qasm` on the checked
+1. **Export `.llq` to OpenQASM 3.0.** Run `llvqm to-qasm --binary64-qasm` on the checked
    checkpoint. Save the exact `.llq` and record any angle bindings used
    for export. For large files, scan the full OpenQASM locally and give the
    LLM summaries and relevant line excerpts. Retain adjacency across scan
@@ -38,7 +38,7 @@ corpus-driven rule discovery loop.
    OpenQASM to a new file, preserving declarations, operands, untouched
    angle text, and ordered measurements.
 3. **Import OpenQASM 3.0 back to `.llq`.** Run
-   `llvqm to-ir --from qasm` and `llvqm verify` on the written candidate.
+   `llvqm to-ir --from qasm --binary64-qasm` and `llvqm verify` on the written candidate.
    Independently apply the chosen action to the exact checkpoint through
    the certified optimizer. For a stop, use the checkpoint itself as the
    reference. Export and reimport this reference through the same OpenQASM
@@ -49,7 +49,7 @@ corpus-driven rule discovery loop.
    agree but differ from the exact output, advance with the exact output
    and record the round-trip difference.
 
-Use the ordinary import for LLVQM-generated OpenQASM to recover binary64
+Use the binary64 mode for LLVQM-generated OpenQASM in this loop to recover binary64
 values as exact dyadics. Carry the accepted checkpoint into the next round
 and finish on stop or budget exhaustion. For each round, record the
 selection, before and after metrics, and hashes of the checkpoint, input

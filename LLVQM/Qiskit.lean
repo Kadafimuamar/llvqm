@@ -33,14 +33,15 @@ private def CircuitData.toIR (data : CircuitData) : Except String IR.Module := d
 private def CircuitData.ofIR (m : IR.Module) (bindings : IR.Bindings) :
     Except String CircuitData := do
   let c := (← m.lower bindings).circuit
+  unless c.outputs.length == c.results && (Std.TreeSet.ofList c.outputs).size == c.results do
+    throw "Qiskit export requires one public bit for each terminal measurement"
   let mut gates := #[]
-  let mut outputs := #[]
   for inst in c.code do
     match inst with
     | .op (.gate g args qs) => gates := gates.push ⟨g.name, args.map Float.toBits, qs⟩
-    | .measure q _ => outputs := outputs.push q
+    | .measure .. => pure ()
     | _ => throw "unexpected instruction in LLQ lowering"
-  return ⟨c.qubits, gates.toList, outputs.toList⟩
+  return ⟨c.qubits, gates.toList, m.program.publicWires⟩
 
 private def bridge (mode : String) (input : ByteArray) : IO ByteArray := do
   let python := (← IO.getEnv "LLVQM_PYTHON").getD "python3"
