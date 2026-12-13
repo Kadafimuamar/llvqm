@@ -1,4 +1,4 @@
-import LLVQM.OpenQASM.Basic
+import LLVQM.OpenQASM.Static
 import LLVQM.Number
 
 namespace LLVQM.OpenQASM
@@ -24,6 +24,11 @@ private def ident : Parser String := do
   let rest ← manyChars (satisfy wordChar)
   space
   return String.singleton c ++ rest
+
+private def outputIdent : Parser String := do
+  let name ← ident
+  unless isOutputIdentifier name do fail s!"invalid OpenQASM public output name '{name}'"
+  return name
 
 private def commaList (p : Parser α) : Parser (List α) := do
   let a ← p
@@ -76,36 +81,17 @@ private def angle : Parser Float :=
   expression (scalar (.floating 3.141592653589793) (.floating 6.283185307179586) Number.literal)
     negate binary >>= Number.Literal.finiteFloat
 
-/-- Exact import interprets written decimals rationally and keeps π formal. -/
-private structure ExactAngle where
-  rad : Rat
-  pi : Rat := 0
-  integer : Bool := false
-  deriving Inhabited
-
-private def ExactAngle.negate (a : ExactAngle) : ExactAngle :=
-  { a with rad := -a.rad, pi := -a.pi }
-
-private def ExactAngle.combine (op : Char) (a b : ExactAngle) : Parser ExactAngle := do
-  let integer := a.integer && b.integer
-  match op with
-  | '+' => return ⟨a.rad + b.rad, a.pi + b.pi, integer⟩
-  | '-' => return ⟨a.rad - b.rad, a.pi - b.pi, integer⟩
-  | '*' =>
-    if a.pi != 0 && b.pi != 0 then fail "angle contains a product of pi terms"
-    return ⟨a.rad * b.rad, a.pi * b.rad + b.pi * a.rad, integer⟩
-  | _ =>
-    if b.pi != 0 then fail "division by a pi expression is unsupported in exact angles"
-    if b.rad == 0 then fail "division by zero in angle"
-    let quotient := a.rad / b.rad
-    return if integer then ⟨quotient.floor, 0, true⟩ else ⟨quotient, a.pi / b.rad, false⟩
+private def scalarLiteral : Parser Static.Scalar :=
+  scalar ⟨0, 1, false⟩ ⟨0, 2, false⟩ do
+    let (rad, integer) ← Number.exactLiteral
+    return { rad, integer }
 
 private def exactAngle : Parser IR.Angle := do
-  let numeric := (fun (rad, integer) => { rad, integer : ExactAngle }) <$> Number.exactLiteral
-  let a ← expression (scalar ⟨0, 1, false⟩ ⟨0, 2, false⟩ numeric) ExactAngle.negate ExactAngle.combine
-  if a.pi == 0 then return [⟨a.rad, ""⟩]
-  if a.rad == 0 then return [⟨a.pi, "pi"⟩]
-  return [⟨a.rad, ""⟩, ⟨a.pi, "pi"⟩]
+  let a ← expression scalarLiteral Static.Scalar.negate fun op a b =>
+    match Static.Scalar.combine op a b with
+    | .ok value => pure value
+    | .error msg => fail msg
+  return IR.Angle.closed a.rad a.pi
 
 private def operands : Parser (List Ref) := do
   if (← peek?) == some ';' then return []
@@ -142,7 +128,7 @@ private def branch (action : Parser Action) : Parser Statement := do
 
 private def declaration (kind : Kind) (legacy := false) : Parser Statement := do
   let size ← if legacy then pure none else optional designator
-  let name ← ident
+  let name ← if kind == .output then outputIdent else ident
   let n ← if legacy then optional designator else pure size
   let initial ← optional (token "=" *> keyword "measure" *> ref)
   token ";"
@@ -157,7 +143,7 @@ private def pragmaLine : Parser Statement := do
   space
   return .noOutputs
 
-private def statement (action : Parser Action) : Parser Statement :=
+private def nonGateStatement (action : Parser Action) : Parser Statement :=
   (keyword "qubit" *> declaration .qubit) <|>
   (keyword "bit" *> declaration .bit) <|>
   (keyword "qreg" *> declaration .qubit true) <|>
@@ -176,10 +162,9 @@ private def statement (action : Parser Action) : Parser Statement :=
     let measuring ← optional (keyword "measure")
     let src ← ref
     token ";"
-    return if measuring.isSome then .measure src (some dest) else .copyOut dest src) <|>
-  (Statement.action <$> action)
+    return if measuring.isSome then .measure src (some dest) else .copyOut dest src)
 
-private def programWith (action : Parser Action) : Parser Program := do
+private def prologue : Parser Bool := do
   space
   if (← optional (keyword "OPENQASM")).isSome then
     let version ← manyChars (satisfy fun c => c.isDigit || c == '.')
@@ -189,18 +174,130 @@ private def programWith (action : Parser Action) : Parser Program := do
   if (← optional (keyword "include")).isSome then
     token "\"stdgates.inc\""
     token ";"
-  let stmts ← many (statement action)
+    return true
+  return false
+
+private def programWith (action : Parser Action) : Parser Program := do
+  discard prologue
+  let stmts ← many (nonGateStatement action <|> (Statement.action <$> action))
   eof
   return ⟨stmts.toList⟩
 
 def program : Parser Program := programWith (action angle .gate)
 
+private def staticExpr : Parser Static.Expr :=
+  expression ((Static.Expr.literal <$> scalarLiteral) <|> (Static.Expr.variable <$> ident))
+    .negate (fun op a b => pure (.binary op a b))
+
+private def staticOperand : Parser Static.Operand :=
+  return ⟨← ident, ← optional (token "[" *> staticExpr <* token "]")⟩
+
+private def staticDeclaration (kind : Kind) : Parser Static.Node := do
+  let width ← optional (token "[" *> staticExpr <* token "]")
+  let name ← if kind == .output then outputIdent else ident
+  let initial ← optional (token "=" *> keyword "measure" *> staticOperand)
+  token ";"
+  return .declare kind name width initial
+
+private def staticModifier : Parser Static.Modifier := do
+  let parens := token "(" *> staticExpr <* token ")"
+  let m ← (keyword "inv" *> pure .inv) <|> (keyword "pow" *> (Static.Modifier.pow <$> parens)) <|> do
+    let negative ← (keyword "negctrl" *> pure true) <|> (keyword "ctrl" *> pure false)
+    let count ← optional parens
+    return .ctrl negative (count.getD (.literal ⟨1, 0, true⟩))
+  token "@"
+  return m
+
+private def integerType : Parser (Bool × Option Nat) := do
+  let unsigned ← (keyword "uint" *> pure true) <|> (keyword "int" *> pure false)
+  return (unsigned, ← optional designator)
+
+private def staticIndices : Parser Static.Indices :=
+  (Static.Indices.set <$> (token "{" *> commaList staticExpr <* token "}")) <|> do
+    token "["
+    let start ← staticExpr
+    token ":"
+    let middle ← staticExpr
+    let stop ← optional (token ":" *> staticExpr)
+    token "]"
+    return if let some stop := stop then .range start (some middle) stop else .range start none middle
+
+private partial def staticNode : Parser Static.Node := do
+  let block := token "{" *> (Array.toList <$> many staticNode) <* token "}"
+  let readAction := action exactAngle .exactGate
+  (keyword "qubit" *> staticDeclaration .qubit) <|>
+  (keyword "bit" *> staticDeclaration .bit) <|>
+  (keyword "output" *> keyword "bit" *> staticDeclaration .output) <|>
+  (do
+    keyword "measure"
+    let src ← staticOperand
+    let dest ← optional (token "->" *> staticOperand)
+    token ";"
+    return .measure src dest) <|>
+  (do
+    let dest ← attempt (staticOperand <* token "=")
+    let measuring ← optional (keyword "measure")
+    let src ← staticOperand
+    token ";"
+    return if measuring.isSome then .measure src (some dest) else .copy dest src) <|>
+  (Static.Node.plain <$> nonGateStatement readAction) <|>
+  (do
+    keyword "gate"
+    let name ← ident
+    let params ← optional (token "(" *> optional (commaList ident) <* token ")")
+    let wires ← commaList ident
+    return .define name (params.join.getD []) wires (← block)) <|>
+  (do
+    keyword "for"
+    let (unsigned, width) ← integerType
+    let name ← ident
+    keyword "in"
+    let indices ← staticIndices
+    let body ← block <|> (List.singleton <$> staticNode)
+    return .loop name unsigned width indices body) <|>
+  (do
+    keyword "const"
+    let (unsigned, width) ← integerType
+    let name ← ident
+    token "="
+    let value ← staticExpr
+    token ";"
+    return .constant name unsigned width value) <|>
+  (do
+    let mods ← many staticModifier
+    let name ← ident
+    let args ← optional (token "(" *> commaList staticExpr <* token ")")
+    let wires ← if (← peek?) == some ';' then pure [] else commaList staticOperand
+    token ";"
+    return .apply mods.toList name (args.getD []) wires)
+
+private def staticProgram : Parser (Bool × List Static.Node) := do
+  let stdgates ← prologue
+  let nodes ← many staticNode
+  eof
+  return (stdgates, nodes.toList)
+
 end Reader
 
 def parse (source : String) : Except String Program := Reader.program.run source
 
-def readExactIR (source : String) : Except String IR.Module :=
-  (Reader.programWith (Reader.action Reader.exactAngle .exactGate)).run source >>= Program.toExactIR
+def readExactIR (source : String) : Except String IR.Module := do
+  match (Reader.programWith (Reader.action Reader.exactAngle .exactGate)).run source with
+  | .ok p => p.toExactIR
+  | .error _ =>
+    let (stdgates, nodes) ← Reader.staticProgram.run source
+    (← Static.elaborate nodes stdgates).toExactIR
+
+def readBinaryIR (source : String) : Except String IR.Module := do
+  match parse source with
+  | .ok p => p.toIR
+  | .error _ =>
+    let m ← readExactIR source
+    let c := (← m.lower).circuit
+    let code := c.code.filterMap fun
+      | .op (.gate g args qs) => some (IR.Call.ofMachine g args qs)
+      | _ => none
+    { m.program with code }.validate
 
 def Ref.render (r : Ref) : String :=
   match r.index with
@@ -213,36 +310,135 @@ private def operandText (refs : List Ref) : String :=
 private def exactAngleText (angle : IR.Angle) : String :=
   String.intercalate "+" (angle.map fun term =>
     if term.symbol.isEmpty && term.factor.den != 1 then
-      s!"{term.factor.num}.0/{term.factor.den}"
+      match Number.terminatingDecimal term.factor with
+      | some literal => literal
+      | none => s!"{term.factor.num}.0/{term.factor.den}"
     else term.render)
 
-def Action.render : Action → String
+private def Action.renderWith (rename : String → String) : Action → String
   | .gate name args qs =>
     let angles := if args.isEmpty then "" else "(" ++ String.intercalate ", " (args.map Number.render) ++ ")"
-    name ++ angles ++ operandText qs ++ ";"
+    rename name ++ angles ++ operandText qs ++ ";"
   | .exactGate name args qs =>
     let angles := if args.isEmpty then "" else "(" ++ String.intercalate ", " (args.map exactAngleText) ++ ")"
-    name ++ angles ++ operandText qs ++ ";"
+    rename name ++ angles ++ operandText qs ++ ";"
   | .reset q => "reset " ++ q.render ++ ";"
   | .barrier qs => "barrier" ++ operandText qs ++ ";"
 
-private def block (acts : List Action) : String :=
-  "{\n" ++ String.join (acts.map fun act => "  " ++ act.render ++ "\n") ++ "}"
+def Action.render : Action → String := Action.renderWith id
 
-def Statement.render : Statement → String
+private def block (acts : List Action) (rename : String → String) : String :=
+  "{\n" ++ String.join (acts.map fun act => "  " ++ act.renderWith rename ++ "\n") ++ "}"
+
+private def Statement.renderWith (rename : String → String) : Statement → String
   | .declare k name size initial =>
     let ty := match k with | .qubit => "qubit" | .bit => "bit" | .output => "output bit"
     let init := (initial.map (fun q => " = measure " ++ q.render)).getD ""
     ty ++ (size.map (fun n => s!"[{n}]")).getD "" ++ " " ++ name ++ init ++ ";"
-  | .action op => op.render
+  | .action op => op.renderWith rename
   | .measure q dest => (dest.map (fun r => r.render ++ " = ")).getD "" ++ "measure " ++ q.render ++ ";"
   | .branch r yes no =>
-    s!"if ({r.render}) " ++ block yes ++ (if no.isEmpty then "" else " else " ++ block no)
+    s!"if ({r.render}) " ++ block yes rename ++
+      (if no.isEmpty then "" else " else " ++ block no rename)
   | .copyOut dest src => dest.render ++ " = " ++ src.render ++ ";"
   | .noOutputs => "pragma llvqm no_outputs"
 
-def Program.render (p : Program) : String :=
-  "OPENQASM 3.0;\ninclude \"stdgates.inc\";\n" ++
-    String.join (p.statements.map fun stmt => stmt.render ++ "\n")
+def Statement.render : Statement → String := Statement.renderWith id
+
+private def gateDependencies : Gate → List Gate
+  | .cx | .ccx => [.x]
+  | .cy => [.y] | .cz => [.z] | .ch => [.h]
+  | .crx => [.rx] | .cry => [.ry] | .crz => [.rz] | .cp => [.p]
+  | .swap => [.cx] | .cswap => [.swap]
+  | _ => []
+
+/-- Gate definitions for programs whose public names collide with stdgates.inc.
+    OpenQASM 3.0 U carries a phase of θ/2 relative to LLQ U. -/
+private def standaloneBody (name : Gate → String) : Gate → String
+  | .id => "U(0,0,0) a;"
+  | .x => "gphase(-pi/2); U(pi,0,pi) a;"
+  | .y => "gphase(-pi/2); U(pi,pi/2,pi/2) a;"
+  | .z => "U(0,0,pi) a;"
+  | .h => "gphase(-pi/4); U(pi/2,0,pi) a;"
+  | .s => "U(0,0,pi/2) a;" | .sdg => "U(0,0,-pi/2) a;"
+  | .t => "U(0,0,pi/4) a;" | .tdg => "U(0,0,-pi/4) a;"
+  | .sx => "U(pi/2,-pi/2,pi/2) a;"
+  | .rx => "gphase(-theta/2); U(theta,-pi/2,pi/2) a;"
+  | .ry => "gphase(-theta/2); U(theta,0,0) a;"
+  | .rz => "gphase(-theta/2); U(0,0,theta) a;"
+  | .p => "U(0,0,theta) a;"
+  | .u3 => "gphase(-theta-phi/2-lambda/2); U(theta,phi,lambda) a;"
+  | .cx => s!"ctrl @ {name .x} a,b;"
+  | .cy => s!"ctrl @ {name .y} a,b;"
+  | .cz => s!"ctrl @ {name .z} a,b;"
+  | .ch => s!"ctrl @ {name .h} a,b;"
+  | .crx => s!"ctrl @ {name .rx}(theta) a,b;"
+  | .cry => s!"ctrl @ {name .ry}(theta) a,b;"
+  | .crz => s!"ctrl @ {name .rz}(theta) a,b;"
+  | .cp => s!"ctrl @ {name .p}(theta) a,b;"
+  | .cu => "ctrl @ gphase(gamma-theta/2) a; ctrl @ U(theta,phi,lambda) a,b;"
+  | .swap => s!"{name .cx} a,b; {name .cx} b,a; {name .cx} a,b;"
+  | .ccx => s!"ctrl(2) @ {name .x} a,b,c;"
+  | .cswap => s!"ctrl @ {name .swap} a,b,c;"
+  | .u | .gphase => ""
+
+private def Action.gateName : Action → Option String
+  | .gate name .. | .exactGate name .. => some name
+  | _ => none
+
+private def standaloneNames (p : Program) : Std.TreeMap String String := Id.run do
+  let declared := p.statements.filterMap fun
+    | .declare _ name .. => some name
+    | _ => none
+  let called := p.statements.flatMap fun
+    | .action act => act.gateName.toList
+    | .branch _ yes no => (yes ++ no).filterMap Action.gateName
+    | _ => []
+  let mut needed := Std.TreeSet.ofList called
+  -- Dependencies precede their dependents in Gate.all.
+  for g in Gate.all.reverse do
+    if needed.contains g.name then
+      for dep in gateDependencies g do
+        needed := needed.insert dep.name
+  let mut used := Std.TreeSet.ofList declared
+  let mut names := {}
+  for g in Gate.all do
+    if g != .u && g != .gphase && needed.contains g.name then
+      let name := freshName used ("llvqm_" ++ g.name)
+      names := names.insert g.name name
+      used := used.insert name
+  return names
+
+def Program.render (p : Program) : String := Id.run do
+  let mut prelude := "OPENQASM 3.0;\n"
+  let mut names : Std.TreeMap String String := {}
+  if p.standardInclude then
+    prelude := prelude ++ "include \"stdgates.inc\";\n"
+  else
+    names := standaloneNames p
+    let name := fun (g : Gate) => names[g.name]?.getD g.name
+    for g in Gate.all do
+      if let some helper := names[g.name]? then
+        let angles := ["theta", "phi", "lambda", "gamma"].take g.parameters
+        let params := if angles.isEmpty then "" else "(" ++ String.intercalate "," angles ++ ")"
+        let wires := String.intercalate "," (["a", "b", "c"].take g.arity)
+        prelude := prelude ++ s!"gate {helper}{params} {wires} " ++
+          "{ " ++ standaloneBody name g ++ " }\n"
+  return prelude ++ String.join (p.statements.map fun stmt =>
+    stmt.renderWith (fun name => names[name]?.getD name) ++ "\n")
 
 end LLVQM.OpenQASM
+
+namespace LLVQM.IR
+
+def Module.toOpenQASM (m : Module) (bindings : Bindings := []) : Except String OpenQASM.Program := do
+  let p ← m.encodeOpenQASM bindings
+  unless p.standardInclude do discard (OpenQASM.readExactIR p.render)
+  return p
+
+def Module.toBinaryOpenQASM (m : Module) (bindings : Bindings := []) : Except String OpenQASM.Program := do
+  let p ← m.encodeBinaryOpenQASM bindings
+  unless p.standardInclude do discard (OpenQASM.readBinaryIR p.render)
+  return p
+
+end LLVQM.IR

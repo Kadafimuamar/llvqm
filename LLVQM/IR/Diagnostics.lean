@@ -12,11 +12,12 @@ private def locateError (source : String) : Except Diagnostic Unit := do
   let rows := (source.splitOn "\n").zipIdx 1 |>.filterMap fun (line, n) =>
     let tokens := fields line
     if tokens.isEmpty then none else some (tokens, n)
-  let (header, line) :: body := rows | throw ⟨1, "expected llq 1"⟩
-  unless header == ["llq", "1"] do throw ⟨line, "expected llq 1"⟩
+  let (header, line) :: body := rows | throw ⟨1, "expected llq 1 or llq 2"⟩
+  let some version := headerVersion header | throw ⟨line, "expected llq 1 or llq 2"⟩
   let statements ← body.mapM fun (tokens, n) => do
     let some stmt := decode tokens |
       throw ⟨n, s!"invalid statement: {String.intercalate " " tokens}"⟩
+    unless stmt.acceptedIn version do throw ⟨n, "readout declarations require llq 2"⟩
     return (stmt, n)
   let checked ← (scanWithIndex {} (statements.map Prod.fst)).mapError fun (i, message) =>
     ⟨(statements[i]?.map Prod.snd).getD line, message⟩

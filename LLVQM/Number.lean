@@ -14,6 +14,8 @@ def Literal.toFloat : Literal → Float
   | .integer n => n.toFloat
   | .floating x => x
 
+private def maxExponent : Nat := 4096
+
 private def literalParts : Parser (Nat × Option Int) := do
   let whole ← manyChars digit
   let fraction ← optional (skipChar '.' *> manyChars digit)
@@ -24,7 +26,7 @@ private def literalParts : Parser (Nat × Option Int) := do
     skip
     let neg ← (skipChar '-' *> pure true) <|> (optional (skipChar '+') *> pure false)
     let exponent ← digits
-    if exponent > 4096 then fail "exponent too large"
+    if exponent > maxExponent then fail "exponent too large"
     e := e + (if neg then -(exponent : Int) else (exponent : Int))
   else if fraction.isNone then return (m, none)
   return (m, some e)
@@ -42,6 +44,30 @@ def exactLiteral : Parser (Rat × Bool) := do
   match exponent with
   | none => return (m, true)
   | some e => return ((m : Rat) * (10 : Rat) ^ e, false)
+
+/-- Write a terminating rational as a floating literal, without rounding or
+    converting the numerator or denominator to binary64 first. -/
+def terminatingDecimal (q : Rat) : Option String := Id.run do
+  let mut den := q.den
+  let mut twos := 0
+  let mut fives := 0
+  while den % 2 == 0 do
+    den := den / 2
+    twos := twos + 1
+  while den % 5 == 0 do
+    den := den / 5
+    fives := fives + 1
+  if den != 1 then return none
+  let places := max twos fives
+  let mantissa := q.num.natAbs * 2^(places - twos) * 5^(places - fives)
+  let sign := if q.num < 0 then "-" else ""
+  let digits := toString mantissa
+  if places ≤ maxExponent then return some s!"{sign}{digits}e-{places}"
+  let point := digits.length - places
+  if point == 0 then
+    let zeros := String.ofList (List.replicate (places - digits.length) '0')
+    return some (sign ++ "0." ++ zeros ++ digits)
+  return some s!"{sign}{digits.take point}.{digits.drop point}"
 
 def Literal.finiteFloat (v : Literal) : Parser Float := do
   let x := v.toFloat

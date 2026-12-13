@@ -87,7 +87,7 @@ def amplitude (d : Scalars R) (p : Program) (i : Basis p.qubits.length) : R :=
   circuit d p.qubits.length p.code i (fun _ => false)
 
 def observe (p : Program) (i : Basis p.qubits.length) : List Bool :=
-  p.outputs.map fun q => bitAt q i
+  p.publicWires.map fun q => bitAt q i
 
 def readoutWeight (d : Scalars R) (p : Program) (out : List Bool) : W R :=
   ∑ i : Basis p.qubits.length,

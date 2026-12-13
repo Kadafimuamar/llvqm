@@ -86,6 +86,28 @@ class RewriteBatches(unittest.TestCase):
         self.assertEqual(calls, [8, 4, 4, 3])
 
 
+class PilotReadout(unittest.TestCase):
+    def test_audits_public_order_copies_and_private_measurements(self):
+        spec = importlib.util.spec_from_file_location("run_pilot", ROOT / "corpus/run_pilot.py")
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        cli = ROOT / "ci/.lake/build/bin/llvqm"
+        sources = {"local": {"revision": "test", "license_spdx": "MIT", "license_file": ""}}
+        with tempfile.TemporaryDirectory() as directory:
+            pilot = runner.Pilot(str(cli), None, Path(directory), sources)
+            for body, expected in [
+                ("output bit[2] out; out[1] = measure q[0]; out[0] = measure q[1];", [1, 0]),
+                ("output bit a; output bit b; bit t; t = measure q[0]; measure q[1]; a = t; b = t;", [0, 0]),
+                ("measure q[0]; measure q[1];", []),
+            ]:
+                with self.subTest(expected=expected):
+                    source = f"OPENQASM 3.0; qubit[2] q; {body}".encode()
+                    row = pilot.attempt("local/test", "regression", "local", "", "qasm", "test", source)
+                    self.assertEqual(row["status"], "verified", row)
+                    self.assertEqual(row["metrics"]["measurements"], 2)
+                    self.assertEqual(row["metrics"]["ordered_readout_sha256"], sha256(json.dumps(expected).encode()))
+
+
 class RewriteLoop(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

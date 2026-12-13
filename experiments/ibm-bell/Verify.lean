@@ -78,17 +78,24 @@ private def bellIR (extra : List IR.Call) : IR.Program :=
 /-- The certified circuit imports into LLQ, emits the literal OpenQASM
     source, and has the claimed distribution on two output bits. -/
 def Certified (source : String) : Prop :=
-  ∃ (m : IR.Module) (p : Program), (OpenQASM.Program.render <$> m.toOpenQASM) = .ok source ∧
+  ∃ (m : IR.Module) (p : Program), (OpenQASM.Program.render <$> m.toBinaryOpenQASM) = .ok source ∧
     m.lower = .ok p ∧
     p.circuit.outputs.length = 2 ∧
     ∀ a b : Bool, probability p [a,b] = if a = b then 1/2 else 0
 
 theorem zz_verified : Certified (include_str "zz.qasm") :=
-  ⟨⟨bellIR [], by cbv⟩, program, by cbv, by rfl, by rfl, program_probability⟩
+  ⟨⟨bellIR [], by
+      have rendered : (bellIR []).render =
+          "llq 1\nqubit q0\nqubit q1\ngate h q0\ngate cx q0 q1\nmeasure q0\nmeasure q1\n" := rfl
+      rw [rendered]
+      cbv⟩, program, by cbv, by rfl, by rfl, program_probability⟩
 
 theorem xx_verified : Certified (include_str "xx.qasm") :=
-  ⟨⟨bellIR [⟨.h, [], [0]⟩, ⟨.h, [], [1]⟩], by cbv⟩,
-    xProgram, by cbv, by rfl, by rfl, x_probability⟩
+  ⟨⟨bellIR [⟨.h, [], [0]⟩, ⟨.h, [], [1]⟩], by
+      have rendered : (bellIR [⟨.h, [], [0]⟩, ⟨.h, [], [1]⟩]).render =
+          "llq 1\nqubit q0\nqubit q1\ngate h q0\ngate cx q0 q1\ngate h q0\ngate h q1\nmeasure q0\nmeasure q1\n" := rfl
+      rw [rendered]
+      cbv⟩, xProgram, by cbv, by rfl, by rfl, x_probability⟩
 
 -- Inspect transitive dependencies too, including imported declarations.
 run_cmd do

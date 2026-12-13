@@ -39,7 +39,7 @@ private def roundTrip (p : Program) : IO Unit := do
     let reimport ← getOk (OpenQASM.readIR (← getOk qasm.toOpenQASM).render)
     expect (toIR qasm == toIR reimport) "LLQ round trip through normalized OpenQASM"
   else
-    expect (toIR m == toIR qasm) "LLQ round trip through OpenQASM"
+    expect (decide (m.program = { qasm.program with readout := none })) "LLQ round trip through OpenQASM"
 
 private def bell : Circuit :=
   ⟨2, 2, [.op (.gate .h [] [0]), .op (.gate .cx [] [0, 1]), .measure 0 0, .measure 1 1], [0, 1]⟩
@@ -309,7 +309,7 @@ private def testIR : IO Unit := do
     let p ← ok text
     expect (p.code.map IR.Call.gate == [g]) s!"LLVQM IR {g.name}"
     rejects (IR.read ("llq 1\n" ++ text ++ " c")) s!"LLVQM IR extra argument to {g.name}"
-  for src in ["", "llq 2", "llq 1 extra", source ++ "\n?", source ++ "\nqubit x",
+  for src in ["", "llq 3", "llq 1 extra", source ++ "\n?", source ++ "\nqubit x",
       source.replace "h star = h" "h star = 1", source.replace "2 h * h *" "2 h *",
       source.replace "qubit a" "op r 0\nbind h r\nqubit a"] do
     rejects (IR.read src) src
@@ -366,7 +366,8 @@ private def testIRAdapters : IO Unit := do
   expect ((← getOk (parseQASM (← getOk (irToOpenQASM source)))).circuit == bell) "IR to QASM"
   let impQIR ← getOk (qirToIR (← IO.FS.readFile "examples/bell.ll"))
   let impQASM ← getOk (openQASMToIR (← IO.FS.readFile "examples/bell.qasm"))
-  expect (impQIR == impQASM && (← getOk (← getOk (fromIR impQIR)).lower).circuit == bell)
+  expect ((← getOk (← getOk (fromIR impQIR)).lower).circuit == bell &&
+    (← getOk (← getOk (fromIR impQASM)).lower).circuit == bell)
     "same imported Bell IR"
   let backwards ← getOk (fromIR "llq 1\nqubit a\nqubit b\ngate x b\nmeasure b\nmeasure a")
   let backend := StateVector.machine (fun _ => 0.25)
@@ -402,8 +403,7 @@ private def testIRAdapters : IO Unit := do
     roundTrip q
     expect ((← getOk (← getOk q.toIR).lower).circuit == q.circuit) s!"round trip IR {g.name}"
   for src in ["qubit q; reset q;", "qubit q; barrier q;", "qubit q; bit b=measure q; x q;",
-      "qubit q; bit b=measure q; if (b) x q;", "qubit q; measure q;",
-      "qubit q; bit[2] b; b[0]=measure q; b[1]=measure q;",
+      "qubit q; bit b=measure q; if (b) x q;",
       "qubit[9223372036854775809] q; x q[9223372036854775808];"] do
     rejects (openQASMToIR src) s!"unrepresentable IR {src}"
   let reversed ← getOk ({bell with outputs := [1, 0]} : Circuit).validate
@@ -411,10 +411,12 @@ private def testIRAdapters : IO Unit := do
   expect (imported.program.outputs == [1, 0]) "QIR recording order determines LLQ readout"
   let sparse ← getOk (OpenQASM.readIR
     "qubit[2] q; bit[8] tmp; output bit[2] out; out[1]=measure q[0]; out[0]=measure q[1];")
-  expect (sparse.program.outputs == [1, 0]) "OpenQASM output order determines LLQ readout"
-  for outputs in [[0], [0,0]] do
+  expect (sparse.program.publicWires == [1, 0]) "OpenQASM output order determines LLQ readout"
+  for outputs in [[0], [0,0], [1,0,1], []] do
     let p ← getOk ({bell with outputs} : Circuit).validate
-    rejects p.toIR "incompatible public result order"
+    let restored ← getOk (QIR.readIR (renderQIR p))
+    expect (restored.program.readout.isSome) "QIR private or copied outputs use LLQ 2"
+    expect ((← getOk restored.lower).circuit == p.circuit) "QIR preserves terminal measurement and projection"
 
 private def testOptimizerCLI : IO Unit := do
   let some bin := (← IO.appPath).parent | throw (IO.userError "expected an executable directory")
@@ -440,7 +442,8 @@ private def testOptimizerCLI : IO Unit := do
   expect (decide ({optimizedIR.program with code := original.program.code} = original.program) &&
     decide (optimizedIR.program.code = [⟨.x, [], [0]⟩, ⟨.x, [], [1]⟩])) "cancel only matching X pairs"
   let qir ← run #["to-qir", "-"] (some optimized.stdout)
-  expect (qir.exitCode == 0 && (← getOk (qirToIR qir.stdout)) == optimized.stdout) "optimized QIR round trip"
+  expect (qir.exitCode == 0 && decide ((← getOk (QIR.readIR qir.stdout)).program =
+    { optimizedIR.program with readout := none })) "optimized QIR round trip"
 
   IO.FS.withTempDir fun dir => do
     let input := dir / "input.llq"
@@ -475,7 +478,7 @@ private def testOptimizerCLI : IO Unit := do
   expect (result.exitCode == 0 && result.stdout == expected) s!"exact OpenQASM {result.stderr}"
   let piGate := "OPENQASM 3.0; qubit q; p(pi/7) q;"
   let exactModule ← getOk (OpenQASM.readExactIR piGate)
-  let numericModule ← getOk (OpenQASM.readIR piGate)
+  let numericModule ← getOk (OpenQASM.readBinaryIR piGate)
   expect (exactModule.program.needs.contains .cyclotomic &&
     !numericModule.program.needs.contains .cyclotomic) "formal pi infers the cyclotomic law"
   let nonlinear ← run #["to-ir", "--from", "qasm", "--exact-qasm", "-"]
@@ -589,6 +592,11 @@ private def testWideIR : IO Unit := do
     "indexed declarations and measurements preserve order"
   expect (m.program.code.map IR.Call.wires == (List.range width).map List.singleton)
     "indexed gate operands preserve wire numbers"
+  let outputs := (List.range width).map fun i => s!"output b{i} bit {i}"
+  let named := source.replace "llq 1" "llq 2" ++ "\nreadout\n" ++ String.intercalate "\n" outputs
+  let namedIR ← getOk (IR.Module.parse named)
+  expect (namedIR.program.publicWires == (List.range width).reverse) "indexed public outputs preserve declaration order"
+  rejects (IR.read (named ++ "\noutput b0 bit 0")) "duplicate indexed public name"
 
 private def testQASMRoundTripLimit : IO Unit := do
   let calls := String.join (List.replicate 33333 "gate U 0 0 0 q\n")
@@ -598,6 +606,116 @@ private def testQASMRoundTripLimit : IO Unit := do
     "OpenQASM round trip at the import limit"
   let exceeds ← getOk (IR.Module.parse ("llq 1\nqubit q\nqubit spare\n" ++ calls))
   rejects exceeds.toOpenQASM "OpenQASM output beyond the round-trip limit"
+
+private def testOpenQASMReadout : IO Unit := do
+  let source := "qubit[2] wire; output bit q; output bit[1] pair; bit tmp;
+    h wire[0]; h wire[1]; tmp = measure wire[0]; measure wire[1]; pair[0] = tmp; q = tmp;"
+  let m ← getOk (OpenQASM.readIR source)
+  expect (m.render.startsWith "llq 2\n" && m.program.outputs == [0,1] && m.program.publicSlots == [0,0])
+    "terminal measurements are independent of the public result addresses"
+  expect (decide (m.program.outputRegisters = [⟨"q", none, [0]⟩, ⟨"pair", some 1, [0]⟩]))
+    "a scalar result and a singleton array have distinct shapes"
+  let saved ← getOk (IR.Module.parse m.render)
+  let output ← getOk saved.toOpenQASM
+  let imported ← getOk (OpenQASM.readIR output.render)
+  expect (decide (imported.program = saved.program)) "named and discarded measurements survive file serialization"
+  let p ← getOk imported.lower
+  for publicSample in [0.1, 0.9] do
+    for privateSample in [0.1, 0.9] do
+      let rng := fun draw => if draw == 0 then publicSample else privateSample
+      let (state, results) ← getOk ((StateVector.machine rng).run p)
+      let bit := decide (publicSample < 0.5)
+      expect (results == [bit,bit]) "copied bits are correlated"
+      let expected := if privateSample < 0.5 then 1 else 0
+      expect (((state.probabilityOne 1) - expected).abs < 1e-12) "discarded measurement still collapses the wire"
+  let viaQIR ← getOk (QIR.readIR (← getOk imported.toQIR).render)
+  expect ((← getOk viaQIR.lower).circuit == p.circuit) "exported QIR retains copies and private measurements"
+  let reserved ← getOk (fromIR "llq 2\nqubit q\nmeasure q\nreadout\noutput if bit 0\n")
+  rejects reserved.toOpenQASM "a reserved OpenQASM output name"
+  rejects reserved.toBinaryOpenQASM "a reserved binary64 OpenQASM output name"
+  rejects (OpenQASM.readIR "qubit q; output bit if; if = measure q;") "a reserved parsed output name"
+  rejects (OpenQASM.readIR
+    "const uint N = 1; qubit q; output bit[N] measure; measure[0] = measure q;")
+    "a reserved output name in static syntax"
+  rejects (fromIR "llq 1\nqubit q\nmeasure q\nreadout\noutput b bit 0\n") "named readout with a version 1 header"
+  rejects (fromIR "llq 2\nqubit q\nmeasure q\nreadout\noutput b bit 1\n") "an unwritten public slot"
+  rejects (fromIR "llq 2\nqubit q\nmeasure q\nreadout\noutput b bit[1] 0 0\n") "an inconsistent output width"
+
+private def testStaticOpenQASM : IO Unit := do
+  let source := "const uint N = 2; qubit[N] q; output bit[N] result;
+    for uint i in [0:N-1] { rx(pi/3 + 0.1) q[i]; }
+    for uint i in [0:N-1] { result[i] = measure q[i]; }"
+  let m ← getOk (OpenQASM.readIR source)
+  expect (m.program.code.map IR.Call.wires == [[0], [1]]) "static register indices and loop endpoint"
+  expect (m.render.contains "gate rx 1/10+pi/3 q1" && m.render.contains "output result bit[2] 0 1")
+    "compile-time sizing, exact angles and indexed measurements"
+  let roundTrip ← getOk (OpenQASM.readIR (← getOk m.toOpenQASM).render)
+  expect (decide (m.program = roundTrip.program)) "round trip after expanding fixed-size loops"
+  let exact ← getOk (OpenQASM.readIR "qubit q; rx(0.1) q;")
+  let binary ← getOk (OpenQASM.readBinaryIR "qubit q; rx(0.1) q;")
+  expect (exact.render.contains "1/10" && binary.render.contains (IR.Angle.render (IR.Angle.closed (IR.dyadic 0.1) 0)))
+    "distinct exact and binary64 angle interpretations"
+  let gateSource := "include \"stdgates.inc\"; const uint n = 2;
+    gate turn(a) t { rx(a/n) t; } qubit q; turn(1) q; turn(1.0) q;"
+  let defined ← getOk (OpenQASM.readIR gateSource)
+  expect (decide (defined.program.code = List.replicate 2 ⟨.rx, [IR.Angle.closed (1/2) 0], [0]⟩))
+    "gate formals are angles and the gate sees preexisting constants"
+  let shadow ← getOk (OpenQASM.readIR
+    "const uint n = 3; gate turn(n) t { U(n/2,0,0) t; } qubit q; turn(1) q;")
+  expect (shadow.render.contains "gate ry 1/2 q0") "gate formals shadow global constants"
+  rejects (OpenQASM.readIR
+    "gate turn(a) t { U(a/n,0,0) t; } const uint n = 2; qubit q; turn(1) q;")
+    "a constant declared after the gate body"
+  discard (getOk (OpenQASM.readIR "gate h t { U(pi,0,pi) t; } qubit q; h q;"))
+  rejects (OpenQASM.readIR "include \"stdgates.inc\"; gate h t { U(pi,0,pi) t; } qubit q; h q;")
+    "a custom gate that shadows an included gate"
+  let tiny ← getOk (OpenQASM.readIR "qubit q; rx(5e-324) q; rx(-1.25e-10) q; rx(1.0/7) q;")
+  let tinyQASM := (← getOk tiny.toOpenQASM).render
+  expect (tinyQASM.contains "rx(5e-324)" && tinyQASM.contains "rx(-125e-12)" &&
+    tinyQASM.contains "rx(1.0/7)") "render terminating angles as exact decimal literals"
+  expect (decide ((← getOk (OpenQASM.readIR tinyQASM)).program = tiny.program))
+    "terminating and nonterminating rational angles round trip exactly"
+  rejects (OpenQASM.readIR "qubit q; for int i in [0:0:3] { x q; }") "zero loop step"
+  rejects (OpenQASM.readIR "qubit q; for int i in [0:1000000] { x q; }") "oversized static loop"
+
+private def testOpenQASMWithoutInclude : IO Unit := do
+  let controlled ← getOk (OpenQASM.readIR
+    "OPENQASM 3.0; qubit[2] q; output bit x; ctrl @ U(pi,0,pi) q[0],q[1]; x = measure q[1];")
+  let qasm := (← getOk controlled.toOpenQASM).render
+  expect (!qasm.contains "stdgates.inc" && qasm.contains "output bit x;")
+    "a control expansion can be exported with a standard gate name as output"
+  let p ← getOk (OpenQASM.readIR qasm)
+  expect (decide (p.program.outputRegisters = controlled.program.outputRegisters) &&
+    p.program.publicWires == [1]) "preserve the public output declaration and wire"
+  let sim := StateVector.machine (fun _ => 0.5)
+  for g in Gate.all do
+    let args := ["pi/3+1/10", "-pi/5", "2*pi/7", "-pi/11"].take g.parameters
+    let words := [g.name] ++ args ++ ["a","b","c"].take g.arity
+    let source := "llq 2\nqubit a\nqubit b\nqubit c\ngate " ++ String.intercalate " " words ++
+      "\nmeasure b\nreadout\noutput x bit 0\noutput llvqm_x bit[1] 0\n"
+    let original ← getOk (fromIR source)
+    let exact ← getOk original.toOpenQASM
+    let binary ← getOk original.toBinaryOpenQASM
+    let reimports ← [OpenQASM.readIR exact.render, OpenQASM.readBinaryIR binary.render].mapM getOk
+    let initial := (← getOk original.lower).circuit
+    let unmeasured := fun (q : Circuit) => q.code.filter fun i =>
+      match i with
+      | .op _ => true
+      | _ => false
+    let apply := fun (basis : Nat) (c : Circuit) => do
+      let prepare := ((List.range c.qubits).filter basis.testBit).map fun q => .op (.gate .x [] [q])
+      let ready ← (⟨c.qubits, 0, prepare ++ unmeasured c, []⟩ : Circuit).validate
+      return (← sim.run ready).1.amplitudes
+    for imported in reimports do
+      expect (decide (imported.program.outputRegisters = original.program.outputRegisters))
+        s!"preserve colliding names and output shapes for {g.name}"
+      let actual := (← getOk imported.lower).circuit
+      for basis in [:8] do
+        let before ← getOk (apply basis initial)
+        let after ← getOk (apply basis actual)
+        for (a, b) in before.zip after do
+          expect ((a.re - b.re).abs < 1e-12 && (a.im - b.im).abs < 1e-12)
+            s!"standalone definition of {g.name}, including global phase, on basis state {basis}"
 
 def main : IO Unit := do
   testPrograms
@@ -615,4 +733,7 @@ def main : IO Unit := do
   testCorpusRewrite
   testWideIR
   testQASMRoundTripLimit
+  testOpenQASMReadout
+  testStaticOpenQASM
+  testOpenQASMWithoutInclude
   IO.println "All LLVQM tests passed."

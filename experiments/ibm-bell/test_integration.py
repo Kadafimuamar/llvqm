@@ -17,6 +17,7 @@ if sys.platform == "darwin":
     os.environ.setdefault("KMP_INIT_AT_FORK", "FALSE")
 
 import numpy as np
+from openqasm3 import ast, parse
 from qiskit import QuantumCircuit, qasm3, qpy
 from qiskit.circuit import Parameter
 from qiskit.circuit.library import CXGate, GlobalPhaseGate, U3Gate
@@ -76,19 +77,19 @@ class Integration(unittest.TestCase):
             "qiskit": dump_qpy(qasm3.loads(self.sources["zz"].decode())),
         }
         expected_ir = run.convert("to-ir", "--from", "qasm", source=sources["qasm"])
+        expected_qir = run.convert("to-qir", source=expected_ir)
         bell = run.ROOT / "examples/bell.llq"
         self.assertIn(b"axiom 0 h star = h", subprocess.check_output([CLI, "to-ir", bell]))
         for source_format, source in sources.items():
             with self.subTest(source=source_format):
-                self.assertEqual(run.convert("to-ir", "--from", source_format, source=source), expected_ir)
+                self.assertEqual(run.convert("to-qir", "--from", source_format, source=source), expected_qir)
                 for target in sources:
                     # Compare the one-command route with the corresponding
-                    # explicit LLQ pipeline. Compare the imports, since
-                    # QPY serialization need not be byte-identical.
+                    # explicit LLQ pipeline, comparing the shared circuit in QIR.
                     emitted = run.convert(f"to-{target}", "--from", source_format, source=source)
                     via_ir = run.convert(f"to-{target}", source=expected_ir)
                     for data in (emitted, via_ir):
-                        self.assertEqual(run.convert("to-ir", "--from", target, source=data), expected_ir)
+                        self.assertEqual(run.convert("to-qir", "--from", target, source=data), expected_qir)
 
         circuit = load_qpy(run.convert("to-qiskit", source=bell.read_bytes()))
         expected = qasm3.loads(sources["qasm"].decode())
@@ -103,7 +104,7 @@ class Integration(unittest.TestCase):
             qpy_path = Path(temp) / "bell.qpy"
             env = {**os.environ, "LLVQM_PYTHON": sys.executable, "PYTHONPATH": temp}
             subprocess.run([CLI, "to-qiskit", bell, "-o", qpy_path], cwd=temp, env=env, check=True)
-            self.assertEqual(subprocess.check_output([CLI, "to-ir", qpy_path], cwd=temp, env=env), expected_ir)
+            self.assertEqual(subprocess.check_output([CLI, "to-qir", qpy_path], cwd=temp, env=env), expected_qir)
 
     def test_ir_parameters(self):
         src = run.ROOT / "examples/rotations.llq"
@@ -158,6 +159,13 @@ class Integration(unittest.TestCase):
         llq = b"llq 1\nqubit q\ngate U 2*pi 0 0 q\n"
         qasm = run.convert("to-qasm", source=llq)
         check_matrix(qasm3.loads(qasm.decode()), -np.eye(2))
+        source = (HEADER + "qubit[2] q; CX q[0], q[1];").encode()
+        controlled = QuantumCircuit(2)
+        controlled.p(np.pi / 2, 0)
+        controlled.cx(0, 1)
+        for opts in ((), ("--binary64-qasm",)):
+            emitted = run.convert("to-qasm", "--from", "qasm", *opts, source=source)
+            check_matrix(qasm3.loads(emitted.decode()), Operator(controlled).data)
 
     def test_qpy_requires_patched_qiskit(self):
         bridge = run.ROOT / "LLVQM" / "Qiskit" / "bridge.py"
@@ -191,8 +199,9 @@ class Integration(unittest.TestCase):
             with self.subTest(expr=expr):
                 source = HEADER + f"qubit q; rx({expr}) q;"
                 before = qasm3.loads(source)
-                qir = llvm_round_trip(run.convert("to-qir", "--from", "qasm", source=source.encode()))
-                qasm = run.convert("to-qasm", "--from", "qir", source=qir)
+                qir = llvm_round_trip(run.convert("to-qir", "--from", "qasm", "--binary64-qasm",
+                                                  source=source.encode()))
+                qasm = run.convert("to-qasm", "--from", "qir", "--binary64-qasm", source=qir)
                 after = qasm3.loads(qasm.decode())
                 self.assertEqual(before.data[0].operation.params, after.data[0].operation.params)
                 check_matrix(after, Operator(before).data)
@@ -207,9 +216,9 @@ class Integration(unittest.TestCase):
     def test_unrepresentable_inputs(self):
         feedback = (run.ROOT / "examples/feedback.qasm").read_bytes()
         for target in ("ir", "qir", "qasm", "qiskit"):
-            self.assert_rejected(target, "qasm", feedback, b"LLVQM IR 1")
-        for statement in ("reset q;", "barrier q;", "measure q;"):
-            self.assert_rejected("qir", "qasm", (HEADER + f"qubit q; {statement}").encode(), b"LLVQM IR 1")
+            self.assert_rejected(target, "qasm", feedback, b"LLVQM cannot express")
+        for statement in ("reset q;", "barrier q;"):
+            self.assert_rejected("qir", "qasm", (HEADER + f"qubit q; {statement}").encode(), b"LLVQM cannot express")
         for statement in ("", "x q; b[1]=measure q;"):
             source = (HEADER + f"qubit q; bit[2] b; {statement}").encode()
             self.assert_rejected("qiskit", "qasm", source, b"measurement for every implicit OpenQASM output bit")
@@ -243,7 +252,59 @@ class Integration(unittest.TestCase):
         self.assertTrue(ir.endswith(b"measure q1\nmeasure q0\n"), ir)
         self.assertEqual(run.convert("to-ir", "--from", "qiskit", source=serialized), ir)
         implicit = HEADER + "qubit[2] q; bit[2] result; x q[1]; result[0]=measure q[1]; result[1]=measure q[0];"
-        self.assertEqual(run.convert("to-ir", "--from", "qasm", source=implicit.encode()), ir)
+        self.assertEqual(run.convert("to-qir", "--from", "qasm", source=implicit.encode()),
+                         run.convert("to-qir", source=ir))
+
+    def test_exact_static_gate_expansion(self):
+        source = (HEADER + """qubit[3] q;
+            gate turn(a) t { gphase(a/2); rx(a) t; }
+            gate nested(a) c,t { ctrl @ turn(a) c,t; }
+            h q[0]; nested(pi/3) q[0],q[1];
+            negctrl @ inv @ rx(pi/7) q[2],q[0];
+            ctrl(2) @ p(pi/11) q[0],q[1],q[2];
+            for int i in [0:2] { pow(2) @ rz(pi/5) q[i]; }
+            """).encode()
+        expected = QuantumCircuit(3)
+        expected.h(0)
+        expected.p(np.pi / 6, 0)
+        expected.crx(np.pi / 3, 0, 1)
+        expected.x(2)
+        expected.crx(-np.pi / 7, 2, 0)
+        expected.x(2)
+        expected.mcp(np.pi / 11, [0, 1], 2)
+        for wire in range(3):
+            expected.rz(2 * np.pi / 5, wire)
+        llq = run.convert("to-ir", "--from", "qasm", source=source)
+        output = run.convert("to-qasm", source=llq)
+        parse(output.decode())
+        check_matrix(qasm3.loads(output.decode()), Operator(expected).data)
+
+    def test_exact_round_trip_preserves_named_measurements(self):
+        source = HEADER + """qubit[2] wires; bit raw;
+            output bit q; output bit[1] mirror;
+            h wires[0]; h wires[1];
+            raw = measure wires[0]; measure wires[1];
+            mirror[0] = raw; q = raw;
+            """
+        with tempfile.TemporaryDirectory() as temp:
+            input_path = Path(temp) / "input.qasm"
+            ir = Path(temp) / "circuit.llq"
+            output = Path(temp) / "roundtrip.qasm"
+            reimport = Path(temp) / "reimport.llq"
+            input_path.write_text(source)
+            for args in (["to-ir", input_path, "-o", ir], ["verify", ir], ["to-qasm", ir, "-o", output],
+                         ["to-ir", output, "-o", reimport], ["verify", reimport]):
+                subprocess.run([CLI, *args], check=True, timeout=20)
+            self.assertEqual(ir.read_text(), reimport.read_text())
+            statements = parse(output.read_text()).statements
+            registers = [s for s in statements if isinstance(s, ast.IODeclaration)]
+            self.assertEqual([(r.identifier.name, r.type.size.value if r.type.size else None) for r in registers],
+                             [("q", None), ("mirror", 1)])
+            measurements = [s for s in statements if isinstance(s, ast.QuantumMeasurementStatement)]
+            self.assertEqual([m.target is None for m in measurements], [False, True])
+            aliases = [s for s in statements if isinstance(s, ast.ClassicalAssignment)]
+            self.assertEqual(len(aliases), 2)
+            self.assertEqual(aliases[0].rvalue, aliases[1].rvalue)
 
     def test_torino_snapshot(self):
         backend = FakeTorino()
@@ -258,9 +319,9 @@ class Integration(unittest.TestCase):
         for basis, source in self.sources.items():
             with self.subTest(basis=basis):
                 ir = run.convert("to-ir", "--from", "qasm", source=source)
-                readout = b"measure q0\nmeasure q1\n"
-                self.assertTrue(ir.endswith(readout))
-                with_pair = ir.removesuffix(readout) + b"gate x q0\ngate x q0\n" + readout
+                gates, marker, readout = ir.partition(b"measure q0\n")
+                self.assertEqual(marker, b"measure q0\n")
+                with_pair = gates + b"gate x q0\ngate x q0\n" + marker + readout
                 optimized = run.convert("opt", "--passes=cancel-x", "--verify-each", source=with_pair)
                 self.assertEqual(optimized, ir)
                 compiled = pm.run(load_qpy(run.convert("to-qiskit", source=optimized)))

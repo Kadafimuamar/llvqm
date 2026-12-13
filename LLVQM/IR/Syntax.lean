@@ -1,7 +1,7 @@
 import LLVQM.IR.Gate
 import LLVQM.IR.Theory
 
-/-! LLVQM IR 1 is line oriented. One space separates fields in canonical output.
+/-! LLVQM IR is line oriented. One space separates fields in canonical output.
     Extra horizontal whitespace, blank lines and #-comments are insignificant. -/
 namespace LLVQM.IR
 
@@ -15,6 +15,8 @@ inductive Line where
   | qubit (name : String)
   | gate (name : String) (fields : List String)
   | measure (name : String)
+  | readout
+  | output (name shape : String) (slots : List String)
   deriving Repr, DecidableEq
 
 abbrev Tokens := List (List String)
@@ -50,10 +52,23 @@ def Line.tokens : Line → List String
   | .qubit s => ["qubit", s]
   | .gate s xs => "gate" :: s :: xs
   | .measure s => ["measure", s]
+  | .readout => ["readout"]
+  | .output s shape slots => "output" :: s :: shape :: slots
+
+def headerVersion : List String → Option Nat
+  | ["llq", "1"] => some 1
+  | ["llq", "2"] => some 2
+  | _ => none
+
+def Line.acceptedIn (version : Nat) : Line → Bool
+  | .readout | .output .. => version == 2
+  | _ => true
 
 /-- Concrete grammar at the token boundary, independent of the decoder. -/
 def Grammar (src : String) (ls : List Line) : Prop :=
-  Lexes (src.splitOn "\n") (["llq", "1"] :: ls.map Line.tokens)
+  ∃ header version, headerVersion header = some version ∧
+    Lexes (src.splitOn "\n") (header :: ls.map Line.tokens) ∧
+    ls.all (Line.acceptedIn version) = true
 
 def decode : List String → Option Line
   | ["theory", s] => some (.theory s)
@@ -65,16 +80,22 @@ def decode : List String → Option Line
   | ["qubit", s] => some (.qubit s)
   | "gate" :: s :: xs => some (.gate s xs)
   | ["measure", s] => some (.measure s)
+  | ["readout"] => some .readout
+  | "output" :: s :: shape :: slots => some (.output s shape slots)
   | _ => none
 
-def parse (s : String) : Except String (List Line) := do
-  let header :: rows := lex s | throw "expected llq 1"
-  unless header == ["llq","1"] do throw "expected llq 1"
-  let ls ← rows.mapM fun row =>
+private def decodeRows (rows : Tokens) : Except String (List Line) :=
+  rows.mapM fun row =>
     match decode row with
     | some l => pure l
     | none => throw s!"invalid statement: {String.intercalate " " row}"
-  return ls
+
+def parse (s : String) : Except String (List Line) := do
+  let header :: rows := lex s | throw "expected llq 1 or llq 2"
+  let some version := headerVersion header | throw "expected llq 1 or llq 2"
+  let ls ← decodeRows rows
+  if ls.all (Line.acceptedIn version) then return ls
+  else throw "readout declarations require llq 2"
 
 theorem decode_sound {xs : List String} {l : Line} (h : decode xs = some l) :
     xs = l.tokens := by
@@ -82,11 +103,9 @@ theorem decode_sound {xs : List String} {l : Line} (h : decode xs = some l) :
   split at h <;> cases h <;> rfl
 
 private theorem rows_sound {xs : Tokens} {ls : List Line}
-    (h : xs.mapM (m := Except String) (fun row =>
-      match decode row with
-      | some l => pure l
-      | none => throw s!"invalid statement: {String.intercalate " " row}") = .ok ls) :
+    (h : decodeRows xs = .ok ls) :
     xs = ls.map Line.tokens := by
+  unfold decodeRows at h
   induction xs generalizing ls with
   | nil => cases h; rfl
   | cons x xs ih =>
@@ -108,12 +127,19 @@ theorem parse_sound {s : String} {ls : List Line} (h : parse s = .ok ls) : Gramm
   cases hx : lex s with
   | nil => simp [hx, throw] at h
   | cons header rows =>
-    by_cases he : header = ["llq","1"]
-    · subst header
-      simp [hx, pure, Except.pure] at h
-      rw [hx, rows_sound h] at hl
-      exact hl
-    · simp [hx, he, bind, Except.bind, throw] at h
+    cases hv : headerVersion header with
+    | none => simp [hx, hv, throw] at h
+    | some version =>
+      simp only [hx, hv] at h
+      cases hd : decodeRows rows with
+      | error => simp [hd, bind, Except.bind] at h
+      | ok decoded =>
+        by_cases ha : decoded.all (Line.acceptedIn version) = true
+        · simp [hd, ha, bind, Except.bind, pure, Except.pure] at h
+          subst ls
+          rw [hx, rows_sound hd] at hl
+          exact ⟨header, version, hv, hl, ha⟩
+        · simp [hd, ha, bind, Except.bind, throw] at h
 
 /-- Signed rational multiple of one formal generator. Empty name denotes a radian. -/
 structure Piece where

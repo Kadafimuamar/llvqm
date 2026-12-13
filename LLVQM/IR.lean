@@ -25,7 +25,7 @@ def Angle.render (a : Angle) : String := String.intercalate "+" (a.map Piece.ren
 def Program.render (p : Program) : String := Id.run do
   let wireNames := p.qubits.toArray
   let wire := fun i => wireNames[i]?.getD "?"
-  let mut rows := #[["llq", "1"]]
+  let mut rows := #[["llq", if p.readout.isSome then "2" else "1"]]
   if let some name := p.theory then rows := rows.push ["theory", name]
   for f in p.imports.reverse do rows := rows.push ["use", f.name]
   for (s,n) in p.ops.reverse do rows := rows.push ["op", s, toString n]
@@ -37,6 +37,10 @@ def Program.render (p : Program) : String := Id.run do
   for c in p.code do
     rows := rows.push (["gate", c.gate.name] ++ c.args.map Angle.render ++ c.wires.map wire)
   for i in p.outputs do rows := rows.push ["measure", wire i]
+  if p.readout.isSome then
+    rows := rows.push ["readout"]
+    for r in p.outputRegisters do
+      rows := rows.push (["output", r.name, r.shape] ++ r.slots.map toString)
   return String.intercalate "\n" (rows.toList.map (String.intercalate " ")) ++ "\n"
 
 /-- A module carries a certificate for the actual text it emits. This also

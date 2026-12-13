@@ -60,6 +60,21 @@ private def environment (p : Program) (bindings : Bindings) :
     env := (name, ← coefficients [] a) :: env
   return env
 
+def Angle.closed (rad pi : Rat) : Angle :=
+  if pi == 0 then [⟨rad, ""⟩] else if rad == 0 then [⟨pi, "pi"⟩]
+  else [⟨rad, ""⟩, ⟨pi, "pi"⟩]
+
+/-- Substitute checked bindings without rounding radians or symbolic π. -/
+def Module.bindCalls (m : Module) (bindings : Bindings := []) : Except String (List Call) := do
+  unless m.program.Standard do
+    throw "the standard backend cannot establish this coefficient theory or H binding"
+  let env ← environment m.program bindings
+  m.program.code.mapM fun c => do
+    let args ← c.args.mapM fun a => do
+      let (rad, pi) ← coefficients env a
+      return Angle.closed rad pi
+    return { c with args }
+
 /-- Period of an argument in multiples of π, including the global phase.
     In u3 the extra phase cancels the sign of a 2π shift in θ, but
     introduces a sign for a 2π shift in φ or λ. -/
@@ -129,7 +144,7 @@ def Module.lower (m : Module) (bindings : Bindings := []) : Except String LLVQM.
     code := code.push (Instruction.op (.gate c.gate args c.wires))
   for q in p.outputs, r in [:p.outputs.length] do code := code.push (.measure q r)
   let count := p.outputs.length
-  Circuit.validate ⟨p.qubits.length, count, code.toList, List.range count⟩
+  Circuit.validate ⟨p.qubits.length, count, code.toList, p.publicSlots⟩
 
 end LLVQM.IR
 
@@ -141,34 +156,36 @@ def defaultIRImportLimit : Nat := 100000
 def Circuit.checkIRExpansion (c : Circuit) (limit := defaultIRImportLimit) : Except String Unit := do
   if c.qubits + c.code.length > limit then throw "LLVQM IR expansion limit exceeded"
 
-/-- Import the terminal-readout fragment in public result order. Measurements
-    on distinct wires commute, so their order may follow the output slots.
-    Bound materialization of potentially sparse qubits. -/
+/-- Import terminal readout. Preserve the positional LLQ 1 representation for
+    bijective readout and use an LLQ 2 projection for copied or private results. -/
 def Program.toIR (p : Program) (limit := defaultIRImportLimit) : Except String IR.Module := do
   let c := p.circuit
   c.checkIRExpansion limit
+  if c.outputs.length > limit then throw "LLVQM IR output expansion limit exceeded"
   let mut gates := #[]
   let mut measured : Std.TreeMap Nat Nat := {}
+  let mut wires := #[]
   for inst in c.code do
     match inst with
     | .op (.gate g args qs) =>
-      unless measured.isEmpty do throw "LLVQM IR 1 requires terminal measurements"
+      unless measured.isEmpty do throw "LLVQM requires terminal measurements"
       gates := gates.push (IR.Call.ofMachine g args qs)
     | .measure q r =>
-      if measured.contains r then throw "LLVQM IR 1 requires distinct measurement slots"
-      measured := measured.insert r q
-    | .branch .. => throw "LLVQM IR 1 cannot express feedback"
-    | .op (.reset _) => throw "LLVQM IR 1 cannot express reset"
-    | .op (.barrier _) => throw "LLVQM IR 1 cannot express a barrier"
-  unless c.outputs.length == measured.size &&
-      (Std.TreeSet.ofList c.outputs).size == measured.size do
-    throw "LLVQM IR 1 requires each measurement to be recorded exactly once"
-  let outputs ← c.outputs.mapM fun r => do
-    let some q := measured[r]? | throw "LLVQM IR 1 requires every output to refer to a measurement"
-    return q
-  let program : IR.Program :=
-    { qubits := (List.range c.qubits).map fun i => s!"q{i}"
-      code := gates.toList, outputs }
-  program.validate
+      if measured.contains r then throw "LLVQM requires distinct measurement slots"
+      measured := measured.insert r wires.size
+      wires := wires.push q
+    | .branch .. => throw "LLVQM cannot express feedback"
+    | .op (.reset _) => throw "LLVQM cannot express reset"
+    | .op (.barrier _) => throw "LLVQM cannot express a barrier"
+  let slots ← c.outputs.mapM fun r => do
+    let some slot := measured[r]? | throw "LLVQM requires every output to refer to a measurement"
+    return slot
+  let base : IR.Program :=
+    { qubits := (List.range c.qubits).map fun i => s!"q{i}", code := gates.toList }
+  if slots.length == wires.size && (Std.TreeSet.ofList slots).size == wires.size then
+    -- Terminal measurements on distinct wires can be ordered by public slot.
+    return ← { base with outputs := slots.map (wires[·]!) }.validate
+  let registers := if slots.isEmpty then [] else [⟨"out", some slots.length, slots⟩]
+  { base with outputs := wires.toList, readout := some registers }.validate
 
 end LLVQM

@@ -35,7 +35,7 @@ Carry the recorded license and notices through imports to `.llq`, optimized deri
 ## Admission and scale
 
 1. Verify the source checksum and load the approved input with a pinned toolchain. Use a single parameter-bound circuit per QPY file, static OpenQASM, and QIR Base LLVM text. The native OpenQASM route supports OpenQASM 3. In the pilot, archived Benchpress OpenQASM 2 sources also have a QPY derivative under Qiskit's documented `qelib1.inc` convention. Disassemble any approved QIR bitcode with a pinned `llvm-dis` and record the derived text hash. Use strict QIR import by default and record any explicit use of the legacy reader. [Qiskit OpenQASM 2 phase conventions](https://quantum.cloud.ibm.com/docs/en/api/qiskit/qasm2#openqasm-2-phase-conventions)
-2. Run `llvqm to-ir --from FORMAT INPUT -o OUTPUT` and `llvqm verify OUTPUT`. Keep a structured failure for unsupported gates, control flow, reset, incompatible measurements, unsupported profiles and resource limits. Preserve the original when a supported decomposition is needed, and record the exact tool, version, options, and gate basis as a separate transformation. Retain the input's ordered readout and global phase. Use `--exact-qasm` for rational and formal-π expressions from OpenQASM 3 text. For QPY and QIR, compare the resulting exact rational angles against the original encoded binary64 values. Share provenance across formats and record the angle model for each artifact. [Adapter contract](../docs/IR.md#machine-adapters)
+2. Run `llvqm to-ir --from FORMAT INPUT -o OUTPUT` and `llvqm verify OUTPUT`. Keep a structured failure for unsupported gates, control flow, reset, incompatible measurements, unsupported profiles and resource limits. Preserve the original when a supported decomposition is needed, and record the exact tool, version, options, and gate basis as a separate transformation. Retain the input's ordered readout and global phase. OpenQASM 3 uses rational and formal-π expressions by default. For QPY and QIR, compare the resulting exact rational angles against the original encoded binary64 values. Share provenance across formats and record the angle model for each artifact. [Adapter contract](../docs/IR.md#machine-adapters)
 3. Begin with 60 to 100 distinct instances across the three input routes before scaling to the roadmap's 1,000- and 10,000-circuit campaigns. For the large discovery set, start with circuits of at least 1,000 gates and a connected interaction component of at least 40 qubits. Stratify by family, width, depth, and gate count. The current machine-to-LLQ importer limits the sum of declared qubits and instructions to 100,000. Stage larger inputs for the million-gate benchmark and profile the importer before increasing the limit. Keep small cross-format fixtures and Shor 21 as regressions. [Import limit](../LLVQM/Lowering.lean)
 
 Use **over the simulation budget** as a method-specific classification. Record the largest connected component of the gate interaction graph, two-qubit depth, and non-Clifford content. A dense complex128 state for a 40-qubit component would occupy 16 TiB. For any simulation benchmark, record the method, precision, memory and wall-clock caps, and distinguish an estimated memory overrun, a measured limit, and a method that was unavailable or untested. Use Clifford and low-entanglement circuits as controls, since stabilizer or tensor-network methods may handle cases that exceed dense state-vector budgets. Run equivalence checks on small fixtures and validate giant outputs through structural verification and the composition of certified rewrites. [Aer state-vector storage](https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.StatevectorSimulator.html) · [Aer simulation methods](https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.AerSimulator.html)
@@ -54,6 +54,9 @@ and DTC directories. Each row in the [manifest](manifests/pilot-v1/attempts.json
 records an input or a prepared derivative. The
 [summary](manifests/pilot-v1/summary.json) counts original circuit instances
 separately from exact LLQ encodings. This pilot assigns no training split.
+The pilot counts physical terminal measurements separately from the readout
+hash. The hash covers the ordered list of public wires, repeating a wire when
+its result is copied and omitting private measurements.
 
 | Route | Verified / attempted | Direct import failure |
 | --- | ---: | --- |
@@ -166,13 +169,15 @@ The [Python workflow](../.github/workflows/python.yml) generates small LLQ
 fixtures and runs candidate generation, the Lean certificate check, and
 replay. It compares rule and trace hashes, exact output including π and
 symbolic angles, ordered measurements, cost, and feedback across two hash
-seeds. It also checks rejection of modified bindings and unregistered rules.
+seeds. It also checks public readout auditing and rejection of modified
+bindings and unregistered rules.
 The fixtures exercise these paths with the pinned CPython standard library.
 
 From the repository root with the Mathlib build dependencies available,
 run the regression locally with CPython 3.12.16.
 
 ```sh
+env -u LEAN_PATH -u LEAN_SRC_PATH lake -d ci --wfail build llvqm
 python3.12 -m venv --without-pip /tmp/llvqm-corpus-ci
 /tmp/llvqm-corpus-ci/bin/python -I ci/check_python_environment.py
 PYTHONNOUSERSITE=1 /tmp/llvqm-corpus-ci/bin/python -I corpus/tests/test_rewrite_loop.py -v
