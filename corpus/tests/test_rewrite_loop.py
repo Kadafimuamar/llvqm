@@ -148,6 +148,17 @@ class RewriteBatches(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "family .* crosses"):
             runner.load_instances(data)
 
+    def test_selects_only_verified_static_rewrite_inputs(self):
+        runner = self.runner()
+        static = {"instance": "static", "status": "verified", "route": "prepared_qasm", "source": "mqt-bench"}
+        dynamic = {**static, "instance": "feedback", "analysis_status": "unsupported_dynamic"}
+        for dynamic_route in ("prepared_qasm", "prepared_qir"):
+            row = {**dynamic, "route": dynamic_route}
+            data = "\n".join(json.dumps(case) for case in (static, row)).encode()
+            self.assertEqual(runner.load_instances(data), [static])
+        with self.assertRaisesRegex(ValueError, "No verified static LLQ"):
+            runner.load_instances(json.dumps(dynamic).encode())
+
 
 class PilotReadout(unittest.TestCase):
     def test_audits_public_order_copies_and_private_measurements(self):
@@ -169,6 +180,24 @@ class PilotReadout(unittest.TestCase):
                     self.assertEqual(row["status"], "verified", row)
                     self.assertEqual(row["metrics"]["measurements"], 2)
                     self.assertEqual(row["metrics"]["ordered_readout_sha256"], sha256(json.dumps(expected).encode()))
+
+    def test_records_dynamic_import_separately_from_static_analysis(self):
+        spec = importlib.util.spec_from_file_location("run_pilot", ROOT / "corpus/run_pilot.py")
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        cli = ROOT / "ci/.lake/build/bin/llvqm"
+        sources = {"local": {"revision": "test", "license_spdx": "MIT", "license_file": ""}}
+        source = (ROOT / "examples/feedback.qasm").read_bytes()
+        with tempfile.TemporaryDirectory() as directory:
+            pilot = runner.Pilot(str(cli), None, Path(directory), sources)
+            row = pilot.attempt("local/feedback", "regression", "local", "", "qasm", "test", source)
+            self.assertEqual(row["status"], "verified", row)
+            self.assertEqual(row["analysis_status"], "unsupported_dynamic")
+            self.assertTrue((pilot.llq / row["llq_sha256"]).read_bytes().startswith(b"llq 3\n"))
+            self.assertNotIn("metrics", row)
+            summary = runner.summarize([row])
+            self.assertEqual(summary["instances_verified"], 1)
+            self.assertEqual(summary["routes"]["test"]["analysis_unsupported_dynamic"], 1)
 
 
 class RewriteLoop(unittest.TestCase):

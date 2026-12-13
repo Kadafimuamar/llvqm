@@ -168,6 +168,10 @@ class Pilot:
             if fmt == "qir":
                 checked_command([self.llvm_as, "-o", os.devnull, "-"], payload)
             llq = checked_command([self.cli, "to-ir", "--from", fmt, *options, "-"], payload)
+            checked_command([self.cli, "verify", "-"], llq)
+            if llq.startswith(b"llq 3\n"):
+                return {**row, "status": "verified", "llq_sha256": store(self.llq, llq),
+                        "analysis_status": "unsupported_dynamic"}
             circuit = json.loads(checked_command([self.cli, "opt", "--json", "-"], llq))
         except subprocess.CalledProcessError as exc:
             diagnostic = exc.stderr.decode(errors="replace").strip()
@@ -258,6 +262,9 @@ def summarize(rows):
             route["verified"] += 1
             success[instance].add(row["llq_sha256"])
             unique_llq.add(row["llq_sha256"])
+            if row.get("analysis_status") == "unsupported_dynamic":
+                route["analysis_unsupported_dynamic"] += 1
+                continue
             metrics = row["metrics"]
             largest = max(largest, metrics["gates"])
             if metrics["gates"] >= 1000 and metrics["largest_active_component"] >= 40:

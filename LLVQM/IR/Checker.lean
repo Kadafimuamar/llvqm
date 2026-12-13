@@ -168,7 +168,7 @@ def OutputRegister.fits (r : OutputRegister) (registers : List OutputRegister) (
 instance (r : OutputRegister) (rs : List OutputRegister) (n : Nat) : Decidable (r.fits rs n) := by
   unfold OutputRegister.fits; infer_instance
 
-private def parseWidth (shape : String) : Option (Option Nat) := do
+def parseWidth (shape : String) : Option (Option Nat) := do
   if shape == "bit" then return none
   let width ← shape.dropPrefix? "bit["
   let width ← width.toString.dropSuffix? "]"

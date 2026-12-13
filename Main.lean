@@ -113,12 +113,12 @@ private def textInput (input : ByteArray) : Except String String := do
   let some source := String.fromUTF8? input | throw "expected UTF-8 text input"
   return source
 
-private def loadIR (format : Format) (input : ByteArray) (o : Options) : IO IR.Module :=
+private def loadIR (format : Format) (input : ByteArray) (o : Options) : IO IR.Dynamic.CheckedInput :=
   match format with
-  | .ir => checked (textInput input >>= fromIR)
-  | .qasm => checked (textInput input >>= if o.binaryQASM == some true then OpenQASM.readBinaryIR else OpenQASM.readIR)
-  | .qir => checked (textInput input >>= (QIR.readIR · o.reader))
-  | .qiskit => Qiskit.readIR input
+  | .ir => checked (textInput input >>= readCheckedLLQ)
+  | .qasm => checked (textInput input >>= (OpenQASM.readCheckedIR · (o.binaryQASM == some true)))
+  | .qir => checked (textInput input >>= (QIR.readCheckedIR · o.reader))
+  | .qiskit => IR.Dynamic.CheckedInput.static <$> Qiskit.readIR input
 
 private def emitIR (cmd : Command) (m : IR.Module) (o : Options) : IO ByteArray := do
   match cmd with
@@ -129,6 +129,18 @@ private def emitIR (cmd : Command) (m : IR.Module) (o : Options) : IO ByteArray 
     return (← checked encoded).render.toUTF8
   | .convert .qir => return (← checked (m.toQIR o.bindings)).render.toUTF8
   | .convert .qiskit => Qiskit.writeIR m o.bindings
+
+private def emitDynamic (cmd : Command) (m : IR.Dynamic.Module) (o : Options) : IO ByteArray := do
+  match cmd with
+  | .inspect _ =>
+    let p := m.program.gateProjection
+    let features := String.intercalate ", " (p.assumptions.map IR.Feature.name)
+    return (s!"LLVQM IR 3, dynamic\nassumed features: {features}\n" ++ m.render).toUTF8
+  | .convert .ir => return m.render.toUTF8
+  | .convert .qasm =>
+    return (← checked (m.toOpenQASM o.bindings (o.binaryQASM == some true))).render.toUTF8
+  | .convert .qir => return (← checked (m.toQIR o.bindings)).render.toUTF8
+  | .convert .qiskit => throw (IO.userError "QPY output does not support llq 3")
 
 private def readInput (path : String) : IO ByteArray :=
   if path == "-" then do (← IO.getStdin).readBinToEnd else IO.FS.readBinFile path
@@ -209,6 +221,13 @@ private def processLLQ (input : String) (opt : Option OptOptions) : IO UInt32 :=
   let timing := opt.any (·.timePasses)
   try
     let source ← timed timing "read input" fun _ => do checked (textInput (← readInput input))
+    if IR.Dynamic.isSource source then
+      if opt.isSome then throw (IO.userError "opt does not support llq 3")
+      match IR.Dynamic.Module.parse source with
+      | .ok _ => return 0
+      | .error error =>
+        IO.eprintln s!"{input}:{error.line}: error: {error.message}"
+        return 1
     let result ← timed timing "parse and check input" fun _ => pure (IR.readWithDiagnostics source)
     let program ← match result with
       | .ok program => pure program
@@ -258,7 +277,9 @@ def main (args : List String) : IO UInt32 := do
     checked (validateOptions cmd format o)
     let source ← readInput input
     let ir ← loadIR format source o
-    let output ← emitIR cmd ir o
+    let output ← match ir with
+      | .static m => emitIR cmd m o
+      | .dynamic m => emitDynamic cmd m o
     writeOutput (rest[1]?) output
     return 0
   catch err =>

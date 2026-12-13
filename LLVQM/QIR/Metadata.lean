@@ -248,6 +248,15 @@ def Metadata.checkFlags (m : Metadata) (mode : ReadMode) : Except String Unit :=
         throw "unsupported QIR major version"
     | "qir_minor_version" =>
       unless behavior == 7 && ty == "i32" && value == "0" do throw "unsupported QIR minor version"
+    | "backwards_branching" =>
+      if mode == .strict then
+        unless behavior == 1 && ty == "i2" && value == "0" do
+          throw "QIR backwards_branching must declare forward-only control flow"
+    | "ir_functions" | "multiple_target_branching" | "multiple_return_points" | "arrays" |
+      "writable_results" =>
+      if mode == .strict then
+        unless behavior == 1 && ty == "i1" && (value == "false" || value == "0") do
+          throw s!"unsupported enabled or malformed QIR capability '{name}'"
     | _ =>
       -- LLVM Warning, Append, AppendUnique and Max are the permitted extensions.
       if mode == .strict && ![2, 5, 6, 7].contains behavior then

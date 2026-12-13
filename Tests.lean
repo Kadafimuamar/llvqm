@@ -405,7 +405,7 @@ private def testIRAdapters : IO Unit := do
   for src in ["qubit q; reset q;", "qubit q; barrier q;", "qubit q; bit b=measure q; x q;",
       "qubit q; bit b=measure q; if (b) x q;",
       "qubit[9223372036854775809] q; x q[9223372036854775808];"] do
-    rejects (openQASMToIR src) s!"unrepresentable IR {src}"
+    rejects (OpenQASM.readIR src) s!"unrepresentable static IR {src}"
   let reversed ← getOk ({bell with outputs := [1, 0]} : Circuit).validate
   let imported ← getOk (QIR.readIR (renderQIR reversed))
   expect (imported.program.outputs == [1, 0]) "QIR recording order determines LLQ readout"
@@ -417,6 +417,134 @@ private def testIRAdapters : IO Unit := do
     let restored ← getOk (QIR.readIR (renderQIR p))
     expect (restored.program.readout.isSome) "QIR private or copied outputs use LLQ 2"
     expect ((← getOk restored.lower).circuit == p.circuit) "QIR preserves terminal measurement and projection"
+
+private def getDynamic (input : Except String IR.Dynamic.CheckedInput) : IO IR.Dynamic.Module := do
+  match ← getOk input with
+  | .dynamic m => return m
+  | .static _ => throw (IO.userError "expected a dynamic LLQ module")
+
+private def testDynamicIR : IO Unit := do
+  let source ← IO.FS.readFile "examples/feedback.ll"
+  let m ← getDynamic (QIR.readCheckedIR source)
+  rejects (QIR.readCheckedIR (source.replace "\"backwards_branching\", i2 0" "\"backwards_branching\", i2 1"))
+    "enabled backward branching in QIR"
+  rejects (QIR.readCheckedIR (source.replace "\"backwards_branching\", i2 0" "\"backwards_branching\", i1 0"))
+    "wrong width for the backward branching capability"
+  rejects (QIR.readCheckedIR (source.replace "\"multiple_return_points\", i1 false" "\"multiple_return_points\", i1 true"))
+    "enabled multiple return points in QIR"
+  let expected : Circuit :=
+    ⟨2, 3, [.op (.gate .h [] [0]), .measure 0 0, .branch 0 [.gate .x [] [1]] [.gate .z [] [1]],
+      .op (.reset 0), .measure 0 1, .branch 1 [.gate .x [] [1]] [], .measure 1 2], [2, 1, 2]⟩
+  let p ← getOk m.lower
+  expect (p.circuit == expected) "overwrite resolves branch operands and final readout at their use sites"
+  let fromText ← getOk ((IR.Dynamic.Module.parse m.render).mapError IR.Dynamic.Diagnostic.text)
+  expect (decide (fromText.program = m.program)) "dynamic LLQ canonical round trip"
+  let qir ← getDynamic (QIR.readCheckedIR (← getOk m.toQIR).render)
+  let qasm ← getDynamic (OpenQASM.readCheckedIR (← getOk m.toOpenQASM).render)
+  for reimport in [qir, qasm] do
+    let program ← getOk reimport.lower
+    expect (program.circuit == expected) "dynamic feedback and projection survive adapter round trip"
+    for sample in [0.25, 0.75] do
+      let sim := StateVector.machine fun i => if i == 0 then sample else 0.5
+      let (state, outputs) ← getOk (sim.run program)
+      let first : Bool := sample < 0.5
+      expect (outputs == [first, false, first] && state.probabilityOne 0 == 0)
+        "expected feedback, reset and ordered correlated readout"
+      expect (state.probabilityOne 1 == if first then 1 else 0) "expected retained data qubit"
+
+  let exact := "OPENQASM 3.0; include \"stdgates.inc\"; qubit[2] q; bit flag;
+    output bit[1] arr; output bit copy; h q[0]; flag = measure q[0];
+    if (!flag) { rz(pi/3 + 0.1) q[1]; } else { p(-pi/7) q[1]; }
+    reset q[0]; arr[0] = flag; copy = flag;"
+  let original ← getDynamic (OpenQASM.readCheckedIR exact)
+  expect (original.render.contains "1/10+pi/3" && original.render.contains "-pi/7")
+    "exact angles in both branch arms"
+  let restored ← getDynamic (OpenQASM.readCheckedIR (← getOk original.toOpenQASM).render)
+  expect (decide (restored.program = original.program)) "OpenQASM preserves exact angles and typed outputs"
+  let expected ← getOk original.lower
+  let binary ← getOk (original.toOpenQASM [] true)
+  let restored ← getDynamic (OpenQASM.readCheckedIR binary.render true)
+  let qir ← getDynamic (QIR.readCheckedIR (← getOk original.toQIR).render)
+  for reimport in [restored, qir] do
+    expect ((← getOk reimport.lower).circuit == expected.circuit)
+      "binary64 preserves branch-local dyadics"
+
+  let colliding ← getOk ((IR.Dynamic.Module.parse
+    "llq 3\nqubit q0\nqubit q1\nmeasure q0 0\nif 0\ngate x q1\nelse\ngate z q1\nend\nreadout\noutput x bit 0\n"
+    ).mapError IR.Dynamic.Diagnostic.text)
+  let generated ← getOk colliding.toOpenQASM
+  expect (!generated.standardInclude) "gate helper definitions for colliding output"
+  let reimport ← getDynamic (OpenQASM.readCheckedIR generated.render)
+  expect (decide (reimport.program.outputs = colliding.program.outputs))
+    "resolve standalone gate definitions in both arms"
+
+  let privateOnly ← getDynamic (OpenQASM.readCheckedIR
+    "OPENQASM 3.0; qubit q; measure q; reset q;")
+  let restored ← getDynamic (OpenQASM.readCheckedIR (← getOk privateOnly.toOpenQASM).render)
+  expect (decide (restored.program = privateOnly.program)) "private-only dynamic readout"
+  let indexed := "OPENQASM 3.0; const int i = 1; qubit[2] q; bit b;
+    b = measure q[0]; if (b) { reset q[i]; barrier q[i], q[0]; } reset q[i - 1];"
+  for binary in [false, true] do
+    let m ← getDynamic (OpenQASM.readCheckedIR indexed binary)
+    expect ((← getOk m.lower).circuit.code ==
+      [.measure 0 0, .branch 0 [.reset 1, .barrier [1, 0]] [], .op (.reset 0)])
+      "resolve static indices in ordered reset and barrier operations"
+  rejects (OpenQASM.readCheckedIR "qubit q; bit b = measure q; if (b) { if (b) x q; }")
+    "nested OpenQASM feedback"
+  rejects (OpenQASM.readCheckedIR "qubit q; bit b = measure q; if (b) { b = measure q; }")
+    "conditional OpenQASM measurement"
+
+private def testBinaryOpenQASMElaboration : IO Unit := do
+  for declarations in ["", "const int unused = 1; "] do
+    let source := "OPENQASM 3.0; " ++ declarations ++ "qubit q; rx((1e20 + 1.0) - 1e20) q;"
+    let exact ← getOk (OpenQASM.readCheckedIR source)
+    let binary ← getOk (OpenQASM.readCheckedIR source true)
+    expect (exact.render.contains "gate rx 1 q0" && binary.render.contains "gate rx 0 q0")
+      "binary64 arithmetic is independent of an unused static declaration"
+    let nonfinite := "OPENQASM 3.0; " ++ declarations ++ "qubit q; rx(1e309 - 1e309) q;"
+    rejects (OpenQASM.readCheckedIR nonfinite true) "non-finite binary64 literal"
+    rejects (OpenQASM.readBinaryIR nonfinite) "non-finite binary64 literal through static API"
+  let dynamic := "OPENQASM 3.0; gate staged(a) t { rx((a + 1.0) - a) t; }
+    qubit q; bit b = measure q; if (b) staged(100000000000000000000) q;"
+  let m ← getDynamic (OpenQASM.readCheckedIR dynamic true)
+  expect ((← getOk m.lower).circuit.code == [.measure 0 0, .branch 0 [.gate .rx [0] [0]] []])
+    "binary64 rounding applies inside gate bodies within branches"
+
+private def testDynamicCLI : IO Unit := do
+  let some bin := (← IO.appPath).parent | throw (IO.userError "expected an executable directory")
+  let cli := bin / (if System.Platform.isWindows then "llvqm.exe" else "llvqm")
+  let run := fun (args : Array String) (input : Option String) =>
+    IO.Process.output {cmd := cli.toString, args} input
+  for (format, source) in [("qasm", "examples/feedback.qasm"), ("qir", "examples/feedback.ll")] do
+    let imported ← run #["to-ir", source] none
+    expect (imported.exitCode == 0 && imported.stdout.startsWith "llq 3\n") imported.stderr
+    let inspected ← run #["inspect-ir", "-"] (some imported.stdout)
+    expect (inspected.exitCode == 0 && inspected.stdout.contains "LLVQM IR 3") inspected.stderr
+    let verified ← run #["verify", "-"] (some imported.stdout)
+    expect (verified.exitCode == 0) verified.stderr
+    let exported ← run #[if format == "qasm" then "to-qasm" else "to-qir", "-"] (some imported.stdout)
+    expect (exported.exitCode == 0) exported.stderr
+    let restored ← run #["to-ir", "--from", format, "-"] (some exported.stdout)
+    expect (restored.exitCode == 0 && restored.stdout == imported.stdout) restored.stderr
+    for cmd in ["opt", "to-qiskit"] do
+      let rejected ← run #[cmd, "-"] (some imported.stdout)
+      expect (rejected.exitCode != 0 && rejected.stderr.contains "does not support llq 3")
+        "unsupported consumers diagnose dynamic LLQ"
+  for (source, message) in [
+      ("# comment\nllq 3\nqubit q\n\nif 0\nend\nreadout\n", "-:5: error: branch reads"),
+      ("llq 3\nqubit q\nmeasure q 0\nif 0\nreset z\nend\nreadout\n", "-:5: error: unknown wire"),
+      ("llq 3\nqubit q\nmeasure q 0\nif 0\ngate z z\nend\nreadout\n", "-:5: error: unknown wire"),
+      ("llq 3\ntheory T\nqubit q\nmeasure q 0\nif 0\nelse\ngate h q\nend\nreadout\n",
+        "-:7: error: unproved requirement for h"),
+      ("llq 3\nqubit q\nmeasure q 0\nreadout\noutput r bit 1\n", "-:5: error: output reads"),
+      ("llq 3\nqubit q\nmeasure q\nreadout\n", "-:3: error: invalid statement")] do
+    let rejected ← run #["verify", "-"] (some source)
+    expect (rejected.exitCode != 0 && rejected.stderr.contains message) rejected.stderr
+  let input := "llq 3\nqubit q\ngate x q\nmeasure q 0\nreadout\noutput r bit 0\n"
+  let normalized ← run #["to-ir", "-"] (some input)
+  expect (normalized.exitCode == 0 && normalized.stdout ==
+    "llq 2\nqubit q\ngate x q\nmeasure q\nreadout\noutput r bit 0\n")
+    "terminal ordered input canonically stays static"
 
 private def testOptimizerCLI : IO Unit := do
   let some bin := (← IO.appPath).parent | throw (IO.userError "expected an executable directory")
@@ -743,6 +871,9 @@ def main : IO Unit := do
   testIR
   testIRPeriods
   testIRAdapters
+  testDynamicIR
+  testBinaryOpenQASMElaboration
+  testDynamicCLI
   testOptimizerCLI
   testRules
   testCorpusRewrite

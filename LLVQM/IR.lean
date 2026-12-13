@@ -20,6 +20,9 @@ def Piece.render (t : Piece) : String :=
 
 def Angle.render (a : Angle) : String := String.intercalate "+" (a.map Piece.render)
 
+def Call.tokens (wire : Nat → String) (c : Call) : List String :=
+  ["gate", c.gate.name] ++ c.args.map Angle.render ++ c.wires.map wire
+
 /-- A deterministic spelling of the whole presentation. The checker prepends
     declarations to its symbol tables and appends wires, calls and readouts. -/
 def Program.render (p : Program) : String := Id.run do
@@ -35,7 +38,7 @@ def Program.render (p : Program) : String := Id.run do
   for name in p.params.reverse do rows := rows.push ["angle", name]
   for name in p.qubits do rows := rows.push ["qubit", name]
   for c in p.code do
-    rows := rows.push (["gate", c.gate.name] ++ c.args.map Angle.render ++ c.wires.map wire)
+    rows := rows.push (c.tokens wire)
   for i in p.outputs do rows := rows.push ["measure", wire i]
   if p.readout.isSome then
     rows := rows.push ["readout"]

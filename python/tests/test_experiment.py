@@ -35,6 +35,17 @@ class PilotExperiment(unittest.TestCase):
         for cases in corpus.values():
             self.assertEqual(Counter(case.category for case in cases), expected)
 
+    def test_larger_corpus_has_unique_canonical_inputs(self):
+        corpus = make_corpus(1729, 100)
+        cases = [case for split in corpus.values() for case in split]
+        self.assertEqual(len(cases), 800)
+        self.assertEqual(len({case.source for case in cases}), 800)
+        shapes = [
+            Counter((case.source.count("\nqubit "), case.source.count("\ngate ")) for case in split)
+            for split in corpus.values()
+        ]
+        self.assertEqual(shapes[0], shapes[1])
+
     def test_short_offline_experiment_is_reproducible(self):
         command = [
             sys.executable, "-m", "llvqm_rl.experiment",

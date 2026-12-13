@@ -1,4 +1,4 @@
-# LLVQM IR 1
+# LLVQM IR
 
 LLVQM IR is the core intermediate representation of LLVQM. Its `.llq`
 encoding describes an exact circuit and the algebra needed to interpret
@@ -44,7 +44,7 @@ position, gate name and missing feature.
 
 Use one statement per line. Whitespace separates fields. A `#` starts a
 comment through the end of its line. Blank lines and comments may occur
-anywhere. The first nonempty line must be `llq 1` or `llq 2`. The following grammar
+anywhere. The static forms start with `llq 1` or `llq 2`. The following grammar
 uses brackets for optional fields, braces for repetition and quoted literals
 for exact spellings.
 
@@ -102,6 +102,53 @@ output copy bit[1] 0
 `answer` and `copy[0]` receive the same measurement value from `a`. The
 measurement of `b` is private. See [machine adapters](#machine-adapters)
 for the supported external conversions.
+
+### Ordered instructions in LLQ 3
+
+Dynamic imports use `llq 3`. It uses the same declarations, gate syntax and
+angle expressions as the static forms. After the declarations, gates,
+measurements, resets, barriers and branches execute in source order. A gate's
+operands and coefficient requirements are checked in both arms of every branch.
+
+```text
+llq   = "llq" "3" [theory] {declaration} {instruction} readout
+instruction = action | "measure" wireName slot | branch
+action = gate | "reset" wireName | "barrier" {wireName}
+branch = "if" slot {action} ["else" {action}] "end"
+```
+
+Each `measure` writes a fresh result slot, starting at zero. A branch reads an
+earlier slot once and takes its first arm for 1 or its `else` arm for 0. A
+missing `else` is empty. Multiple branches may execute in sequence. The
+terminal `readout` section names public bits and may refer to any measurement
+slot, including the same slot more than once. A `readout` with no output
+declarations exposes no classical bits. Adapters resolve writes to a reused
+classical destination to the appropriate slot at each read.
+
+```text
+llq 3
+qubit control
+qubit data
+gate h control
+measure control 0
+if 0
+gate x data
+end
+reset control
+measure control 1
+measure data 2
+readout
+output answer bit[2] 2 1
+```
+
+Use `llvqm to-ir examples/feedback.qasm -o feedback.llq` or
+`llvqm to-ir examples/feedback.ll -o feedback.llq`, then
+`llvqm verify feedback.llq`. Both `to-qasm` and `to-qir` write this form.
+The dynamic scope covers single-level feedback on one measured bit.
+Nested branches, branch-local measurement and runtime loops are outside it.
+The Lean functions `IR.Dynamic.execute` and `IR.Dynamic.observe` take a proof
+that the module's coefficient presentation admits the standard complex model.
+`opt` and `to-qiskit` diagnose `llq 3` inputs.
 
 ## Coefficients and obligations
 
@@ -233,14 +280,18 @@ external input goes through checked LLQ before an external backend runs.
   writes exact expressions by default. For numerical adapters, lowering
   reduces symbolic π by the gate's phase-sensitive period and evaluates the
   resulting angle in binary64. Non-finite results fail machine validation.
-* OpenQASM import preserves typed public outputs and the terminal
+* Static OpenQASM import preserves typed public outputs and the terminal
   measurement projection in `llq 2`. QIR uses numeric result slots and
   preserves the recording order. A one-to-one QIR readout imports as positional
   `llq 1`. QIR readout with copied or private results imports as `llq 2`,
   with a generated `out` register for any recorded results. QPY requires a
-  one-to-one public readout and uses its flat bit order. The adapters diagnose reset,
-  barriers, feedback and mid-circuit measurements. OpenQASM applies its
-  expansion limits on import and export.
+  one-to-one public readout and uses its flat bit order.
+* Dynamic OpenQASM 3.0 and the supported QIR 2.0 Adaptive subset import into
+  `llq 3`. Exact OpenQASM preserves symbolic angles in both branch arms and
+  the public output names and shapes. The QIR round trip preserves the
+  binary64 circuit and ordered flat public bits. OpenQASM's expansion limits
+  count both branch arms on import and export. See the supported
+  [QIS and QIR output schemas](../README.md#qir).
 * The QPY adapter requires Qiskit 2.6.3 or a later stable release. It checks
   the installed version before importing Qiskit and runs the selected Python
   interpreter in isolated mode.
@@ -257,8 +308,10 @@ external input goes through checked LLQ before an external backend runs.
   Expressions outside this affine fragment are rejected. Formal π introduces
   the LLQ cyclotomic requirement. The existing `--exact-qasm` flag selects
   the same mode. Use `--binary64-qasm` in both directions when exchanging
-  evaluated binary64 values with numerical tools. Its flat input syntax
-  follows the numerical adapter. QIR and QPY values retain their encoded dyadics.
+  evaluated binary64 values with numerical tools. Gate expressions use the
+  same binary64 arithmetic inside statically elaborated gate definitions and
+  branches as in flat input. Non-finite values produce a diagnostic.
+  QIR and QPY values retain their encoded dyadics.
 
 ### Periods and global phase
 
@@ -306,7 +359,7 @@ Source diagnostics report the file or stream, the physical line number,
 and the reason. Symbolic angles and coefficient theories can be checked
 before an output backend chooses a model or binds an angle.
 
-`llvqm opt INPUT [-o OUTPUT]` reads and writes LLQ. Use `-` for standard
+`llvqm opt INPUT [-o OUTPUT]` reads and writes static LLQ. Use `-` for standard
 input. Without `--passes`, it checks and prints canonical LLQ. Use
 `--passes=NAME,NAME` to run the named passes from left to right.
 `cancel-x` removes pairs of adjacent X gates on the same wire.

@@ -69,10 +69,31 @@ def terminatingDecimal (q : Rat) : Option String := Id.run do
     return some (sign ++ "0." ++ zeros ++ digits)
   return some s!"{sign}{digits.take point}.{digits.drop point}"
 
-def Literal.finiteFloat (v : Literal) : Parser Float := do
+def Literal.checkedFloat (v : Literal) : Except String Float := do
   let x := v.toFloat
-  unless x.isFinite do fail "non-finite number"
+  unless x.isFinite do throw "non-finite number"
   return x
+
+def Literal.finiteFloat (v : Literal) : Parser Float :=
+  match v.checkedFloat with
+  | .ok x => pure x
+  | .error e => fail e
+
+def Literal.combine (op : Char) (lhs rhs : Literal) : Except String Literal := do
+  match lhs, rhs with
+  | .integer a, .integer b =>
+    if op == '/' && b == 0 then throw "division by zero in angle"
+    -- Match Qiskit's floor division for signed integer constants.
+    return .integer (match op with
+      | '+' => a + b | '-' => a - b | '*' => a * b | _ => a.fdiv b)
+  | _, _ =>
+    let a ← lhs.checkedFloat
+    let b ← rhs.checkedFloat
+    if op == '/' && b == 0 then throw "division by zero in angle"
+    let x := match op with
+      | '+' => a + b | '-' => a - b | '*' => a * b | _ => a / b
+    unless x.isFinite do throw "non-finite angle"
+    return .floating x
 
 def decimal : Parser Float := literal >>= Literal.finiteFloat
 

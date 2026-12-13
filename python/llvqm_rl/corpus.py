@@ -48,18 +48,26 @@ def _source(pattern, base_runs, category, width, gate_count, rng):
 
 
 def make_corpus(seed: int, per_category: int) -> dict[str, list[Example]]:
-    """Partition by gate pattern before varying wires and run lengths."""
+    """Partition by gate pattern and draw distinct canonical LLQ circuits."""
     seeds = np.random.SeedSequence(seed).spawn(len(PATTERNS))
     corpus = {}
+    seen = set()
     for (split, patterns), split_seed in zip(PATTERNS.items(), seeds, strict=True):
         rng = np.random.default_rng(split_seed)
         examples = []
         for category, (pattern, runs) in patterns.items():
             for sample in range(per_category):
                 # Both splits have the same width and gate-count distribution.
-                width = 3 + sample % 3
+                # Larger samples use wider registers to provide more placements.
+                width = 3 + sample % 3 + (sample // 12).bit_length()
                 gate_count = 8 + 2 * (sample % 4)
-                source = _source(pattern, runs, category, width, gate_count, rng)
+                for _ in range(128):
+                    source = _source(pattern, runs, category, width, gate_count, rng)
+                    if source not in seen:
+                        break
+                else:
+                    raise ValueError(f"Could not draw a distinct circuit for {split}/{category}/{sample}")
+                seen.add(source)
                 examples.append(Example(f"{split}/{category}/{sample}", category, source))
         corpus[split] = examples
     return corpus
