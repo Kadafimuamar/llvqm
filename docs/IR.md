@@ -207,19 +207,20 @@ external input goes through checked LLQ before an external backend runs.
   Each value must be a closed IR expression, for example `-pi/3+1/2`.
   Missing, duplicate and undeclared bindings are errors. The compiler
   collects rational radians and π coefficients separately. It reduces the
-  π coefficient exactly using the period of each gate argument, then
-  substitutes the binary64 approximation of π and rounds the sum to
-  binary64. Non-finite results fail machine validation. Each measured
-  wire gets a fresh result slot in the specified order.
+  π coefficient exactly using the period of each gate argument. The backend
+  evaluates and rounds the result to binary64. Non-finite results fail
+  machine validation. Each measured wire gets a fresh result slot in the
+  specified order.
 * `to-ir` on QIR, OpenQASM or Qiskit imports gates and terminal measurements.
   Each wire can be measured once. Every measurement must have exactly one
   distinct public result slot. LLQ lists the measured wires in public
-  result order, using QIR recording order, OpenQASM output order, or
+  result order, using the QIR output schema, OpenQASM output order, or
   Qiskit classical bit index order. Without explicit OpenQASM outputs, all
   declared bits are public and each needs a measurement. The adapters reject
   reset, barriers, feedback, mid-circuit measurements and incompatible projections.
   `Program.toIR` bounds the sum of qubit and instruction counts to 100,000
-  by default because the IR names each wire.
+  by default because the IR names each wire. OpenQASM export checks that the
+  generated circuit fits the same bound after gate decomposition.
 * The QPY adapter requires Qiskit 2.6.3 or a later stable release. It checks
   the installed version before importing Qiskit and runs the selected Python
   interpreter in isolated mode.
@@ -256,6 +257,12 @@ formal semantics keep the original angle. The periods below preserve all
 matrix entries, including the sign of a controlled rotation.
 [The proof of `gate_reducePi`](../LLVQM/IR/Period.lean) applies to every
 gate and arbitrary real radian offsets before rounding.
+
+An exactly representable imported `rz` angle keeps its binary64 value.
+For a large `rz` angle that would lose information when rounded, the
+backend first reduces it modulo 4π using an approximation of π whose
+precision grows with the angle magnitude. This keeps a small rotation
+contribution when a certified rewrite combines it with a large angle.
 
 | Gate | Argument periods in source order |
 | --- | --- |

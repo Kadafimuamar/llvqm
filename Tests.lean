@@ -197,8 +197,22 @@ private def testReader : IO Unit := do
   for merge in [5, 6] do discard (getOk (parseQIR (withFlag merge "!{i32 1}")))
   rejects (parseQIR (withFlag 5 "!42")) "missing flag node"
   discard (getOk (parseQIR (withFlag 6 "!5" ++ "!5 = !{i32 1}\n")))
-  let withSpaces := (src.replace "llvqm" "a; b").replace ", i1 false" ",\ti1 false"
+  let withSpaces := ("source_filename = \"a; b\"\n" ++ src).replace ", i1 false" ",\ti1 false"
   expect ((← getOk (parseQIR withSpaces)).circuit == bell) "quoted semicolons and metadata whitespace"
+  let line0 := "  call void @__quantum__rt__result_record_output(ptr null, ptr @out0)"
+  let line1 := "  call void @__quantum__rt__result_record_output(ptr inttoptr (i64 1 to ptr), ptr @out1)"
+  let swapped := src.replace (line0 ++ "\n" ++ line1) (line1 ++ "\n" ++ line0)
+  expect (swapped != src) "output-record fixture matches the writer"
+  expect ((← getOk (parseQIR swapped)).circuit == bell) "LLVQM label order"
+  let labeled := swapped.replace "\"llvqm\"" "\"labeled\""
+  let labeled := (labeled.replace "c\"out0" "c\"c_0").replace "c\"out1" "c\"c_1"
+  let labeled := (labeled.replace "[5 x i8]" "[4 x i8]").replace
+    "@out = internal constant [4 x i8] c\"out" "@out = internal constant [2 x i8] c\"c"
+  expect ((← getOk (parseQIR labeled)).circuit == bell) "indexed labeled output order"
+  rejects (parseQIR (labeled.replace "c\"c_1" "c\"x_1")) "unknown indexed label"
+  rejects (parseQIR (labeled.replace "i64 2, ptr @out" "i64 1, ptr @out")) "wrong output group size"
+  let ordered ← getOk (parseQIR (swapped.replace "\"llvqm\"" "\"ordered\""))
+  expect (ordered.circuit.outputs == [1, 0]) "ordered schema uses record order"
   let high ← getOk (parseQASM "qubit[9223372036854775809] q; x q[9223372036854775808];")
   let signed := (renderQIR high).replace "i64 9223372036854775808" "i64 -9223372036854775808"
   expect ((← getOk (parseQIR signed)).circuit == high.circuit) "llvm-dis signed spelling"
@@ -556,9 +570,34 @@ private def testCorpusRewrite : IO Unit := do
   expect (IR.Rule.rewriteRz optimized).2.isEmpty "no remaining adjacent RZ pairs"
   match trace with
   | first :: rest =>
-    let corrupted := { first with pair := { first.pair with wire := 0 } }
+    let corrupted := { first with wire := 0 }
     rejects (IR.Rule.replayRz original (corrupted :: rest)) "mismatched trace wire"
   | [] => throw (IO.userError "expected a nonempty rewrite trace")
+  let rotation : IR.Call := ⟨.rz, [[⟨1/8, ""⟩]], [0]⟩
+  let long : IR.Program := { qubits := ["q"], code := List.replicate 4096 rotation }
+  let (merged, compact) := IR.Rule.rewriteRz long
+  expect (compact.length == 4095 && (compact.filter (·.first.isSome)).length == 1) "linear rewrite trace"
+  expect (decide ((← getOk (IR.Rule.replayRz long compact)) = merged)) "long compact trace replays"
+
+private def testWideIR : IO Unit := do
+  let width := 8192
+  let wires := (List.range width).map (fun i => s!"q{i}")
+  let source := String.intercalate "\n" <| ["llq 1"] ++ wires.map ("qubit " ++ ·) ++
+    wires.map ("gate x " ++ ·) ++ wires.reverse.map ("measure " ++ ·)
+  let m ← getOk (IR.Module.parse source)
+  expect (m.program.qubits == wires && m.program.outputs == (List.range width).reverse)
+    "indexed declarations and measurements preserve order"
+  expect (m.program.code.map IR.Call.wires == (List.range width).map List.singleton)
+    "indexed gate operands preserve wire numbers"
+
+private def testQASMRoundTripLimit : IO Unit := do
+  let calls := String.join (List.replicate 33333 "gate U 0 0 0 q\n")
+  let fits ← getOk (IR.Module.parse ("llq 1\nqubit q\n" ++ calls))
+  let qasm ← getOk fits.toOpenQASM
+  expect ((← getOk (OpenQASM.readIR qasm.render)).program.code.length == 99999)
+    "OpenQASM round trip at the import limit"
+  let exceeds ← getOk (IR.Module.parse ("llq 1\nqubit q\nqubit spare\n" ++ calls))
+  rejects exceeds.toOpenQASM "OpenQASM output beyond the round-trip limit"
 
 def main : IO Unit := do
   testPrograms
@@ -574,4 +613,6 @@ def main : IO Unit := do
   testOptimizerCLI
   testRules
   testCorpusRewrite
+  testWideIR
+  testQASMRoundTripLimit
   IO.println "All LLVQM tests passed."

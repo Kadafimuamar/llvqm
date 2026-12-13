@@ -208,13 +208,40 @@ private def checkBaseBlocks (entry : String) (table : Blocks) : Except String Un
          (output.exit matches .ret false) do
     throw "invalid base profile block structure"
 
+private def labelText (metadata : Metadata) (label : Option String) : Except String String := do
+  let some name := label | throw "output label cannot be null"
+  let some data := metadata.strings[name]? | throw s!"invalid output label @{name}"
+  let some text := String.fromUTF8? ⟨data.pop⟩ | throw s!"output label @{name} must be UTF-8"
+  return text
+
+/-- Supported label conventions address each leaf by its index in a single
+    array. The LLVQM writer uses outN and MQT uses <register>_N. -/
+private def readout (metadata : Metadata) (schema : String) (groups : Array (Nat × Option String))
+    (recorded : Array (Nat × Option String)) : Except String (List Nat) := do
+  if schema == "ordered" || schema == "" then return recorded.toList.map Prod.fst
+  if groups.isEmpty && recorded.isEmpty then return []
+  let #[(count, label)] := groups | throw "expected a single indexed QIR output group"
+  unless count == recorded.size do throw "indexed QIR output group size does not match its results"
+  let group ← labelText metadata label
+  let stem := if schema == "llvqm" then group else group ++ "_"
+  let indexed ← recorded.toList.mapM fun (result, label) => do
+    let text ← labelText metadata label
+    let some suffix := text.dropPrefix? stem | throw s!"unsupported indexed QIR output label '{text}'"
+    let some i := suffix.toString.toNat? | throw s!"expected a QIR output index in label '{text}'"
+    return (i, result)
+  let ordered := indexed.mergeSort (fun a b => a.1 ≤ b.1)
+  unless ordered.zipIdx.all (fun ((i, _), position) => i == position) do
+    throw "QIR output labels must give each index exactly once"
+  return ordered.map Prod.snd
+
 private def recover (entry : String) (table : Blocks) (metadata : Metadata)
-    (mode : ReadMode) (isVoid : Bool) :
+    (mode : ReadMode) (isVoid : Bool) (schema : String) :
     Except String (List Statement × List Nat) := do
   let mut remaining := table
   let mut next := entry
   let mut body := #[]
   let mut recorded := #[]
+  let mut groups := #[]
   let mut initialized := false
   let mut labels : Std.HashSet (Array UInt8) := {}
   let mut recording := false
@@ -245,24 +272,25 @@ private def recover (entry : String) (table : Blocks) (metadata : Metadata)
         if mode == .strict then
           if qis then metadata.checkRead else metadata.checkRuntime "read_result" "i1" ["ptr"]
         test := some (id, r)
-      | .group isTuple n _ =>
+      | .group isTuple n label =>
         if mode == .strict then
           let name := if isTuple then "tuple_record_output" else "array_record_output"
           metadata.checkRuntime name "void" ["i64", "ptr"]
         recording := true
         pending := (pending - 1) + n
-      | .recordBit r _ =>
+        groups := groups.push (n, label)
+      | .recordBit r label =>
         if mode == .strict then metadata.checkRuntime "result_record_output" "void" ["ptr", "ptr"]
         recording := true
         pending := pending - 1
-        recorded := recorded.push r
+        recorded := recorded.push (r, label)
     match b.exit, test with
     | .ret voidRet, none =>
       if voidRet != isVoid then throw "mismatched return type"
       if mode == .strict && !initialized then throw "missing initialization at entry"
       unless remaining.isEmpty do throw "unreachable blocks"
       if pending != 0 then throw "incomplete output group"
-      return (body.toList, recorded.toList)
+      return (body.toList, ← readout metadata schema groups recorded)
     | .jump dest, none => next := dest
     | .branch id yes no, some (id', r) =>
       if id != id' then throw "branch condition does not match read_result"
@@ -317,13 +345,17 @@ def readModule (source : String) (mode : ReadMode) : Except String Module := do
   if strict && isVoid then throw "QIR 2 entry point must return i64"
   let marker := if strict then "entry_point" else "EntryPoint"
   unless attrs[marker]? == some none do throw s!"missing '{marker}' marker"
-  if strict && !(attrs["output_labeling_schema"]?.join.isSome) then
-    throw "missing output labeling schema"
+  let schema ← if strict then do
+    let some schema := attrs["output_labeling_schema"]?.join | throw "missing output labeling schema"
+    unless ["llvqm", "labeled", "ordered"].contains schema do
+      throw s!"unsupported QIR output labeling schema '{schema}'"
+    pure schema
+  else pure ""
   metadata.checkFlags mode
   let q ← count attrs (if strict then "required_num_qubits" else "requiredQubits")
   let r ← count attrs (if strict then "required_num_results" else "requiredResults")
   let (entry, table) ← blocks body
-  let (code, outputs) ← recover entry table metadata mode isVoid
+  let (code, outputs) ← recover entry table metadata mode isVoid schema
   let profile ← match attrs["qir_profiles"]? with
     | some (some "base_profile") => pure Profile.base
     | some (some "adaptive_profile") => pure Profile.adaptive

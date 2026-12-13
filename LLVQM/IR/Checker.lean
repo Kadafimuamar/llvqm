@@ -1,5 +1,6 @@
 import LLVQM.IR.Syntax
 import LLVQM.IR.Postfix
+import Std.Data.TreeMap.Lemmas
 
 /-! LLVQM IR 1 uses a declaration section, unitary gates, then an ordered readout.
     The checker constructs a derivation of the declarative transition rules. -/
@@ -162,6 +163,36 @@ inductive Elaborates : Program → List Line → Program → Prop
   | nil (p) : Elaborates p [] p
   | cons {p q r l ls} : Step p l q → Elaborates q ls r → Elaborates p (l :: ls) r
 
+private structure GateLookup (p : Program) where
+  params : List String
+  params_eq : params = p.params
+  width : Nat
+  width_eq : width = p.qubits.length
+  beforeReadout : Bool
+  beforeReadout_sound : beforeReadout = true → p.outputs = []
+  address : String → Option Nat
+  address_sound : ∀ {name i}, address name = some i → ResolvesWire p name i
+
+private def elaborateGateWith {p : Program} (lookup : GateLookup p) (s : String) (xs : List String) :
+    Except String {c // Fits p s xs c} := do
+  let some g ← pure (Gate.all.find? (·.name == s)) | throw s!"unknown gate: {s}"
+  match ha : (xs.take g.parameters).mapM (angle? lookup.params) with
+  | none => throw s!"invalid angle for {s}"
+  | some a =>
+    match hw : (xs.drop g.parameters).mapM lookup.address with
+    | none => throw s!"unknown wire for {s}"
+    | some w =>
+      if h : lookup.beforeReadout = true ∧ g.name = s ∧ a.length = g.parameters ∧
+          w.length = g.arity ∧ w.Nodup ∧ ∀ i ∈ w, i < lookup.width then
+        have operands : Operands p s ⟨g, a, w⟩ := by
+          exact ⟨lookup.beforeReadout_sound h.1, h.2.1, h.2.2.1, h.2.2.2.1,
+            h.2.2.2.2.1, lookup.width_eq ▸ h.2.2.2.2.2⟩
+        have args : FieldsOf (ParsesAngle p.params) (xs.take g.parameters) a := by
+          rw [← lookup.params_eq]
+          exact fieldsOf_map angle_sound ha
+        return ⟨_, operands, args, fieldsOf_map lookup.address_sound hw⟩
+      throw s!"invalid operands or gate after measurement: {s}"
+
 private def elaborateGate (p : Program) (s : String) (xs : List String) :
     Except String {c // Fits p s xs c} := do
   let some g := Gate.all.find? (·.name == s) | throw s!"unknown gate: {s}"
@@ -216,6 +247,138 @@ def elaborate (p : Program) (l : Line) : Except String { q // Step p l q } :=
     if h : address p s = some i ∧ i ∉ p.outputs then return ⟨_, .measure _ _ _ (address_sound h.1) h.2⟩
     throw s!"duplicate measurement: {s}"
 
+-- The ordered representation remains the source of wire numbers and readout order.
+-- The cache keeps the first occurrence, including when scan starts from a caller's program.
+private structure OrderedIndex (α : Type) [Ord α] [Std.TransCmp (compare (α := α))] where
+  values : Array α
+  positions : Std.TreeMap α Nat
+  member : ∀ x, x ∈ positions ↔ x ∈ values.toList
+  resolves : ∀ {x : α} {i : Nat}, positions[x]? = some i → values[i]? = some x
+
+private def OrderedIndex.empty {α : Type} [Ord α] [Std.TransCmp (compare (α := α))] : OrderedIndex α where
+  values := #[]
+  positions := ∅
+  member := by simp
+  resolves := by simp
+
+private def OrderedIndex.push {α : Type} [Ord α] [Std.TransCmp (compare (α := α))] [Std.LawfulEqCmp (compare (α := α))]
+    (s : OrderedIndex α) (x : α) : OrderedIndex α :=
+  -- Read the old size before pushing, so the array can be updated in place.
+  let positions := s.positions.insertIfNew x s.values.size
+  let values := s.values.push x
+  { values, positions
+    member := by
+      intro y
+      change y ∈ s.positions.insertIfNew x s.values.size ↔ y ∈ (s.values.push x).toList
+      rw [Std.TreeMap.mem_insertIfNew, Array.toList_push, List.mem_append, s.member]
+      simp only [Std.compare_eq_iff_eq, List.mem_singleton]
+      constructor
+      · intro h
+        exact h.elim (fun e => .inr e.symm) Or.inl
+      · intro h
+        exact h.elim Or.inr (fun e => .inl e.symm)
+    resolves := by
+      intro y i h
+      change (s.positions.insertIfNew x s.values.size)[y]? = some i at h
+      change (s.values.push x)[i]? = some y
+      rw [Std.TreeMap.getElem?_insertIfNew] at h
+      split at h
+      · rename_i same
+        have eq : x = y := Std.compare_eq_iff_eq.mp same.1
+        cases h
+        simp [eq]
+      · have found := s.resolves h
+        have hi : i < s.values.size := Nat.lt_of_not_ge (by
+          intro bound
+          rw [Array.getElem?_eq_none_iff.mpr bound] at found
+          contradiction)
+        rw [Array.getElem?_push_lt hi]
+        simpa only [Array.getElem?_eq_getElem hi] using found }
+
+private theorem OrderedIndex.fold_values {α : Type} [Ord α] [Std.TransCmp (compare (α := α))] [Std.LawfulEqCmp (compare (α := α))]
+    (s : OrderedIndex α) (xs : List α) :
+    (xs.foldl OrderedIndex.push s).values.toList = s.values.toList ++ xs := by
+  induction xs generalizing s with
+  | nil => simp
+  | cons x xs ih => simp [ih, OrderedIndex.push, List.append_assoc]
+
+private theorem OrderedIndex.missing {α : Type} [Ord α] [Std.TransCmp (compare (α := α))] [Std.LawfulEqCmp (compare (α := α))]
+    {s : OrderedIndex α} {x : α} (h : s.positions[x]? = none) : x ∉ s.values.toList := by
+  intro mem
+  have present := Std.TreeMap.mem_iff_isSome_getElem?.mp ((s.member x).mpr mem)
+  simp [h] at present
+
+private structure ScanState where
+  declarations : Program
+  wires : OrderedIndex String
+  gates : List Call
+  results : OrderedIndex Nat
+
+private def ScanState.program (s : ScanState) : Program :=
+  { s.declarations with
+    qubits := s.wires.values.toList
+    code := s.gates.reverse
+    outputs := s.results.values.toList }
+
+private def ScanState.ofProgram (p : Program) : ScanState :=
+  ⟨{p with qubits := [], code := [], outputs := []},
+    p.qubits.foldl OrderedIndex.push OrderedIndex.empty, p.code.reverse,
+    p.outputs.foldl OrderedIndex.push OrderedIndex.empty⟩
+
+@[simp] private theorem ScanState.ofProgram_program (p : Program) : (ScanState.ofProgram p).program = p := by
+  cases p
+  simp [ScanState.ofProgram, ScanState.program, OrderedIndex.fold_values, OrderedIndex.empty]
+
+private def ScanState.lookup (s : ScanState) : GateLookup s.program :=
+  ⟨s.declarations.params, rfl, s.wires.values.size, by simp [ScanState.program],
+    s.results.values.isEmpty, by simp [ScanState.program], (s.wires.positions[·]?),
+    by
+      intro name i h
+      simpa [ResolvesWire, ScanState.program] using s.wires.resolves h⟩
+
+/-- Keep the verified symbol index and all append-only sections across the
+    scan, and materialize their lists at the boundary. -/
+private def scanIndexed (s : ScanState) (index : Nat) (ls : List Line) :
+    Except (Nat × String) { q // Elaborates s.program ls q } :=
+  match ls with
+  | [] => .ok ⟨_, .nil _⟩
+  | .gate name xs :: rest => do
+    let c ← (elaborateGateWith s.lookup name xs).mapError (index, ·)
+    let r ← scanIndexed {s with gates := c.val :: s.gates} (index + 1) rest
+    have proof : Elaborates ({s.program with code := s.program.code ++ [c.val]}) rest r.val := by
+      simpa [ScanState.program] using r.property
+    return ⟨r.val, .cons (.gate _ _ _ _ c.property) proof⟩
+  | .qubit name :: rest => do
+    if h : s.gates.isEmpty = true ∧ s.results.values.isEmpty = true ∧
+        ident name = true ∧ name ∉ ["pi","π","h","neg","star"] ∧
+        name ∉ s.declarations.params ∧ s.wires.positions[name]? = none ∧
+        s.declarations.ops.lookup name = none then
+      let r ← scanIndexed {s with wires := s.wires.push name} (index + 1) rest
+      have d : s.program.decl := by
+        simp [Program.decl, ScanState.program, List.isEmpty_iff.mp h.1, Array.isEmpty_iff.mp h.2.1]
+      have f : s.program.fresh name :=
+        ⟨h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, OrderedIndex.missing h.2.2.2.2.2.1,
+          h.2.2.2.2.2.2⟩
+      have proof : Elaborates ({s.program with qubits := s.program.qubits ++ [name]}) rest r.val := by
+        simpa [ScanState.program, OrderedIndex.push] using r.property
+      return ⟨r.val, .cons (.qubit _ _ d f) proof⟩
+    throw (index, s!"invalid qubit declaration: {name}")
+  | .measure name :: rest => do
+    match hw : s.wires.positions[name]? with
+    | none => throw (index, s!"unknown measurement: {name}")
+    | some i =>
+      if h : s.results.positions[i]? = none then
+        let r ← scanIndexed {s with results := s.results.push i} (index + 1) rest
+        have proof : Elaborates ({s.program with outputs := s.program.outputs ++ [i]}) rest r.val := by
+          simpa [ScanState.program, OrderedIndex.push] using r.property
+        return ⟨r.val, .cons (.measure _ _ _ (s.lookup.address_sound hw) (OrderedIndex.missing h)) proof⟩
+      throw (index, s!"duplicate measurement: {name}")
+  | l :: rest => do
+    let q ← (elaborate s.program l).mapError (index, ·)
+    let r ← scanIndexed (ScanState.ofProgram q.val) (index + 1) rest
+    have proof : Elaborates q.val rest r.val := by simpa using r.property
+    return ⟨r.val, .cons q.property proof⟩
+
 private def Program.withPendingGates (p : Program) : List Call → Program
   | [] => p
   | c :: cs => { p with code := p.code ++ (c :: cs).reverse }
@@ -242,9 +405,14 @@ private def scanPending (p : Program) (pending : List Call) (index : Nat) (ls : 
     let r ← scanPending q.val [] (index + 1) rest
     return ⟨r.val, .cons q.property r.property⟩
 
-/-- Report the zero-based statement index on elaboration failure. -/
+/-- Report the zero-based statement index on elaboration failure. Small
+    inputs can elaborate directly without constructing an index. -/
 def scanWithIndex (p : Program) (ls : List Line) :
-    Except (Nat × String) { q // Elaborates p ls q } := scanPending p [] 0 ls
+    Except (Nat × String) { q // Elaborates p ls q } := do
+  if ls.length ≤ 64 then return ← scanPending p [] 0 ls
+  let q ← scanIndexed (ScanState.ofProgram p) 0 ls
+  have proof : Elaborates p ls q.val := by simpa using q.property
+  return ⟨q.val, proof⟩
 
 def scan (p : Program) (ls : List Line) : Except String { q // Elaborates p ls q } :=
   (scanWithIndex p ls).mapError Prod.snd

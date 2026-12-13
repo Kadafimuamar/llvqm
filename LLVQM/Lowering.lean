@@ -78,6 +78,43 @@ def reducePi (g : Gate) (index : Nat) (k : Rat) : Rat :=
   let whole := if k < 0 then (turns + 1/2).floor else (turns - 1/2).ceil
   k - (whole : Rat) * period
 
+/-- Fixed-point evaluation of the alternating atan(1/base) series. -/
+private def inverseAtan (scale base : Nat) : Int := Id.run do
+  let mut power := base
+  let mut odd := 1
+  let mut value : Int := 0
+  let mut subtract := false
+  repeat
+    let term := scale / (odd * power)
+    if term == 0 then break
+    value := if subtract then value - term else value + term
+    subtract := !subtract
+    odd := odd + 2
+    power := power * base * base
+  return value
+
+/-- Reduce an inexact large RZ argument before rounding it. Machin's formula
+    supplies precision proportional to the size of the quotient, so a
+    binary64 approximation of π is never multiplied by a large turn count. -/
+private def reduceLargeRz (r k : Rat) : Float :=
+  let magnitude := r.num.natAbs.log2 + 1 - r.den.log2
+  -- Budget for discarded fixed-point terms as well as the final rounding.
+  let scale := 2 ^ (magnitude + magnitude.log2 + 128)
+  let pi := (↑(16 * inverseAtan scale 5 - 4 * inverseAtan scale 239) : Rat) / scale
+  let period := 4 * pi
+  let angle := r + k * pi
+  let turns := (angle / period + 1/2).floor
+  binary64 (angle - turns * period)
+
+/-- Preserve exactly representable values, including imported binary64 angles. -/
+private def lowerAngle (g : Gate) (i : Nat) (r k : Rat) : Float :=
+  let k := reducePi g i k
+  let value := r + k * dyadic 3.141592653589793
+  let rounded := binary64 value
+  if g == .rz && (r < -16 || 16 < r) && (!rounded.isFinite || dyadic rounded != value) then
+    reduceLargeRz r k
+  else rounded
+
 /-- Measure the specified wires in IR order, using one fresh result per bit. -/
 def Module.lower (m : Module) (bindings : Bindings := []) : Except String LLVQM.Program := do
   let p := m.program
@@ -88,7 +125,7 @@ def Module.lower (m : Module) (bindings : Bindings := []) : Except String LLVQM.
   for c in p.code do
     let args ← c.args.mapIdxM fun i a => do
       let (r,k) ← coefficients env a
-      return binary64 (r + reducePi c.gate i k * dyadic 3.141592653589793)
+      return lowerAngle c.gate i r k
     code := code.push (Instruction.op (.gate c.gate args c.wires))
   for q in p.outputs, r in [:p.outputs.length] do code := code.push (.measure q r)
   let count := p.outputs.length
@@ -98,12 +135,18 @@ end LLVQM.IR
 
 namespace LLVQM
 
+def defaultIRImportLimit : Nat := 100000
+
+/-- Bound the number of named wires and instructions materialized in LLQ. -/
+def Circuit.checkIRExpansion (c : Circuit) (limit := defaultIRImportLimit) : Except String Unit := do
+  if c.qubits + c.code.length > limit then throw "LLVQM IR expansion limit exceeded"
+
 /-- Import the terminal-readout fragment in public result order. Measurements
     on distinct wires commute, so their order may follow the output slots.
     Bound materialization of potentially sparse qubits. -/
-def Program.toIR (p : Program) (limit := 100000) : Except String IR.Module := do
+def Program.toIR (p : Program) (limit := defaultIRImportLimit) : Except String IR.Module := do
   let c := p.circuit
-  if c.qubits + c.code.length > limit then throw "LLVQM IR expansion limit exceeded"
+  c.checkIRExpansion limit
   let mut gates := #[]
   let mut measured : Std.TreeMap Nat Nat := {}
   for inst in c.code do

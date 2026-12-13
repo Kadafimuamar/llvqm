@@ -96,24 +96,31 @@ private theorem circuit_append (d : Scalars R) (width : Nat) (xs ys : List Call)
   | cons x xs ih => simp [circuit, ih, mul_assoc]
 
 private theorem RzScan.push_preserves (d : Scalars R) (width : Nat) (s : RzScan) (next : Call) :
-    circuit d width (s.push next).reversed.reverse =
-      Exact.denote d width next * circuit d width s.reversed.reverse := by
+    circuit d width (s.push next).stack.reverse =
+      Exact.denote d width next * circuit d width s.stack.reverse := by
   unfold RzScan.push
-  split
-  · rename_i previous rest hrev
-    split
-    · rename_i found hfound
-      have localEq := found.val.preservesOperator d width
-      rw [found.property] at localEq
-      simp only [circuit, one_mul] at localEq
-      simp only [hrev, List.reverse_cons, circuit_append, circuit, one_mul]
-      rw [← localEq, mul_assoc]
-    · simp [RzScan.keep, List.reverse_cons, circuit_append, circuit]
-  · simp [RzScan.keep, List.reverse_cons, circuit_append, circuit]
+  cases hs : s.pending with
+  | none => simp [List.reverse_cons, circuit_append, circuit]
+  | some run =>
+    cases hn : RzOperand.detect next with
+    | none => simp [List.reverse_cons, circuit_append, circuit]
+    | some operand =>
+      by_cases he : run.wire = operand.val.wire
+      · simp only [hs, ite_eq_left he, RzScan.stack, List.reverse_cons]
+        rw [RzRun.push_call, circuit_append, circuit_append]
+        let pair : RzPair := ⟨run.wire, run.terms.reverse, operand.val.angle⟩
+        have call : (⟨.rz, [operand.val.angle], [run.wire]⟩ : Call) = next := by
+          rw [he]
+          exact operand.property
+        have localEq := pair.preservesOperator d width
+        simp only [RzPair.calls, pair, circuit, one_mul, call] at localEq
+        simp only [circuit, one_mul, RzRun.call]
+        rw [← localEq, mul_assoc]
+      · simp [he, List.reverse_cons, circuit_append, circuit]
 
 private theorem foldl_preserves (d : Scalars R) (width : Nat) (code : List Call) (s : RzScan) :
-    circuit d width (code.foldl RzScan.push s).reversed.reverse =
-      circuit d width (s.reversed.reverse ++ code) := by
+    circuit d width (code.foldl RzScan.push s).stack.reverse =
+      circuit d width (s.stack.reverse ++ code) := by
   induction code generalizing s with
   | nil => simp
   | cons next rest ih =>
@@ -122,7 +129,7 @@ private theorem foldl_preserves (d : Scalars R) (width : Nat) (code : List Call)
 
 theorem rewriteRz_preservesCircuit (d : Scalars R) (p : Program) :
     circuit d p.qubits.length (rewriteRz p).1.code = circuit d p.qubits.length p.code := by
-  simpa [rewriteRz, scanRz] using foldl_preserves d p.qubits.length p.code {}
+  simpa [rewriteRz, scanRz, RzScan.stack] using foldl_preserves d p.qubits.length p.code {}
 
 theorem rewriteRz_preservesReadout (d : Scalars R) (p : Program) (out : List Bool) :
     readoutWeight d (rewriteRz p).1 out = readoutWeight d p out := by

@@ -125,6 +125,14 @@ class Integration(unittest.TestCase):
         check_matrix(export_ir(f"gate u3 0 {base + 2}*pi 0 q"), -np.eye(2))
         check_matrix(export_ir(f"gate u3 {base + 2}*pi 0 0 q"), np.eye(2))
 
+    def test_large_merged_rz_preserves_matrix(self):
+        huge = int(1e308)
+        for left, right in [(2**53, 1), (-(2**53), -1), (huge, huge)]:
+            with self.subTest(left=left, right=right):
+                before = export_ir(f"gate h q\ngate rz {left} q\ngate rz {right} q\ngate h q")
+                after = export_ir(f"gate h q\ngate rz {left}+{right} q\ngate h q")
+                check_matrix(after, Operator(before).data)
+
     def test_u3_global_phase(self):
         check_matrix(export_ir("gate u3 pi 0 0 q"), [[0, 1j], [-1j, 0]])
         theta, phi, lam = np.pi / 3, -np.pi / 5, np.pi / 7

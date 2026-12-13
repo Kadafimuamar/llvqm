@@ -1,6 +1,7 @@
 """Offline regression for the Python corpus driver and its Lean backend."""
 
 import hashlib
+import importlib.util
 import json
 import os
 import subprocess
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -61,6 +63,27 @@ def sha256(data):
 
 def run(*args, env=None):
     return subprocess.run(args, cwd=ROOT, env=env, capture_output=True, text=True, timeout=180)
+
+
+class RewriteBatches(unittest.TestCase):
+    def test_splits_a_timed_out_batch_and_keeps_result_order(self):
+        spec = importlib.util.spec_from_file_location("run_rewrite_loop", ROOT / "corpus/run_rewrite_loop.py")
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        calls = []
+
+        def lean(arguments):
+            batch = json.loads(Path(arguments[-1]).read_text())
+            calls.append(len(batch))
+            if len(batch) > 4:
+                raise subprocess.TimeoutExpired(arguments, 180)
+            return "\n".join(json.dumps(job) for job in batch)
+
+        cases = [{"input": f"circuit-{index}"} for index in range(11)]
+        with tempfile.TemporaryDirectory() as directory, patch.object(runner, "checked_run", lean):
+            job_file = Path(directory) / "jobs.json"
+            self.assertEqual(runner.run_batch("replay", "rule.json", job_file, cases), cases)
+        self.assertEqual(calls, [8, 4, 4, 3])
 
 
 class RewriteLoop(unittest.TestCase):
@@ -121,9 +144,11 @@ class RewriteLoop(unittest.TestCase):
 
         trace = self.trace_bytes()
         self.assertEqual(sha256(trace), exact["trace_sha256"])
-        self.assertEqual(json.loads(trace)["steps"], [
+        decoded = json.loads(trace)
+        self.assertEqual(decoded["schema_version"], 2)
+        self.assertEqual(decoded["steps"], [
             {"position": 1, "wire": 0, "first": "theta", "second": "pi/4"},
-            {"position": 1, "wire": 0, "first": "theta+pi/4", "second": "-1/3"},
+            {"position": 1, "wire": 0, "first": None, "second": "-1/3"},
         ])
         self.assertEqual([(item["rule"]["name"], item["occurrences"])
                           for item in report["feedback"]["candidates"]], [("merge-p", 1)])
@@ -146,7 +171,7 @@ class RewriteLoop(unittest.TestCase):
     def trace_bytes(self):
         return (self.cache / "rewrite-traces/sha256" / self.report["circuits"][0]["trace_sha256"]).read_bytes()
 
-    def reject_with_lean(self, rule, trace, message):
+    def replay_with_lean(self, rule, trace):
         with tempfile.TemporaryDirectory(dir=self.directory) as temp:
             directory = Path(temp)
             rule_path = directory / "rule.json"
@@ -161,14 +186,26 @@ class RewriteLoop(unittest.TestCase):
             }]), encoding="utf-8")
             process = run("lake", "env", "lean", "-DwarningAsError=true", "--run", "corpus/Rewrite.lean",
                           "replay", str(rule_path), str(jobs_path))
-            self.assertNotEqual(process.returncode, 0)
-            self.assertIn(message, process.stdout + process.stderr)
-            self.assertFalse(output.exists())
+            return process, output.read_bytes() if output.exists() else None
+
+    def reject_with_lean(self, rule, trace, message):
+        process, output = self.replay_with_lean(rule, trace)
+        self.assertNotEqual(process.returncode, 0)
+        self.assertIn(message, process.stdout + process.stderr)
+        self.assertIsNone(output)
 
     def test_rejects_a_changed_exact_binding(self):
         trace = json.loads(self.trace_bytes())
         trace["steps"][0]["first"] = "theta+1/1000"
         self.reject_with_lean(self.rule, json.dumps(trace).encode(), "rewrite bindings differ")
+
+    def test_replays_legacy_trace(self):
+        trace = json.loads(self.trace_bytes())
+        trace["schema_version"] = 1
+        trace["steps"][1]["first"] = "theta+pi/4"
+        process, output = self.replay_with_lean(self.rule, json.dumps(trace).encode())
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertEqual(output, OPTIMIZED)
 
     def test_rejects_a_valid_rule_without_a_matching_certificate(self):
         candidate = json.loads(self.rule)
