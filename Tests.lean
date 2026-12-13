@@ -213,6 +213,32 @@ private def testReader : IO Unit := do
   rejects (parseQIR (labeled.replace "i64 2, ptr @out" "i64 1, ptr @out")) "wrong output group size"
   let ordered ← getOk (parseQIR (swapped.replace "\"llvqm\"" "\"ordered\""))
   expect (ordered.circuit.outputs == [1, 0]) "ordered schema uses record order"
+  let originalCalls := "  call void @__quantum__rt__array_record_output(i64 2, ptr @out)\n" ++
+    line0 ++ "\n" ++ line1
+  let orderedSource := fun (records : List (String × String)) => Id.run do
+    let mut calls := ""
+    let mut globals := ""
+    for ((name, arg), i) in records.zipIdx do
+      calls := calls ++ s!"  call void @__quantum__rt__{name}_record_output({arg}, ptr @label{i})\n"
+      let label := s!"label{i}"
+      globals := globals ++ s!"@{label} = internal constant [{label.length + 1} x i8] c\"{label}\\00\"\n"
+    return globals ++ ((src.replace originalCalls calls).replace "\"llvqm\"" "\"ordered\"") ++
+      "\ndeclare void @__quantum__rt__tuple_record_output(i64, ptr)\n"
+  expect (src.contains originalCalls) "ordered container fixture matches the writer"
+  let array := fun (n : Nat) => ("array", s!"i64 {n}")
+  let tuple := fun (n : Nat) => ("tuple", s!"i64 {n}")
+  let r0 := ("result", "ptr null")
+  let r1 := ("result", "ptr inttoptr (i64 1 to ptr)")
+  let resultAndTuple := [r1, tuple 2, r0, r1]
+  rejects (parseQIR (orderedSource (array 2 :: resultAndTuple))) "ordered array mixing a result and a tuple"
+  rejects (parseQIR (orderedSource [array 2, tuple 1, r0, tuple 2, r1, r0]))
+    "ordered array with different tuple types"
+  rejects (parseQIR (orderedSource [array 2, tuple 1, r0])) "incomplete ordered output"
+  for records in [tuple 2 :: resultAndTuple, resultAndTuple,
+      [array 2, tuple 1, r1, tuple 1, r0, r1],
+      [array 3, array 0, array 1, r1, array 2, r0, r1]] do
+    let p ← getOk (parseQIR (orderedSource records))
+    expect (p.circuit.outputs == [1, 0, 1]) "ordered container leaves keep their record order"
   let high ← getOk (parseQASM "qubit[9223372036854775809] q; x q[9223372036854775808];")
   let signed := (renderQIR high).replace "i64 9223372036854775808" "i64 -9223372036854775808"
   expect ((← getOk (parseQIR signed)).circuit == high.circuit) "llvm-dis signed spelling"
@@ -821,6 +847,29 @@ private def testStaticOpenQASM : IO Unit := do
   rejects (OpenQASM.readIR "qubit q; for int i in [0:0:3] { x q; }") "zero loop step"
   rejects (OpenQASM.readIR "qubit q; for int i in [0:1000000] { x q; }") "oversized static loop"
 
+private def testFixedWidthOpenQASM : IO Unit := do
+  for binary in [false, true] do
+    for (a, expectedWire) in [(3, 0), (2, 1)] do
+      let source := s!"OPENQASM 3.0; include \"stdgates.inc\";
+        const uint[2] a = {a}; const uint[2] b = 1; const uint[2] d = 2;
+        const uint[2] index = (a+b)/d;
+        qubit[3] q; bit result; x q[index]; result = measure q[0];"
+      let m ← getOk (if binary then OpenQASM.readBinaryIR source else OpenQASM.readIR source)
+      expect (m.program.code.map IR.Call.wires == [[expectedWire]]) "fixed-width gate index"
+      let (_, bits) ← getOk ((StateVector.machine (fun _ => 0.5)).run (← getOk m.lower))
+      expect (bits == [expectedWire == 0]) "fixed-width index selects the expected output bit"
+    let read := if binary then OpenQASM.readBinaryIR else OpenQASM.readIR
+    let m ← getOk (read "const uint[2] a = 3; const uint[2] b = 2; const uint[2] z = 0;
+      qubit[4] q; x q[(a*b)/b]; x q[(z-b)/b]; x q[(-a)/b];")
+    expect (m.program.code.map IR.Call.wires == [[1], [1], [0]])
+      "unsigned multiplication, subtraction and negation wrap before division"
+    rejects (read "const uint[2] a = 3; const uint[2] b = 1; qubit[4] q; x q[b/(a+b)];")
+      "division by a wrapped zero"
+    rejects (read "const uint[2] a = 1; const int[2] b = 1; qubit[4] q; x q[a+b];")
+      "unsupported signed and unsigned promotion"
+    rejects (read "const int[2] a = 1; const int[2] b = 1; qubit[4] q; x q[a+b];")
+      "signed integer overflow"
+
 private def testOpenQASMWithoutInclude : IO Unit := do
   let controlled ← getOk (OpenQASM.readIR
     "OPENQASM 3.0; qubit[2] q; output bit x; ctrl @ U(pi,0,pi) q[0],q[1]; x = measure q[1];")
@@ -881,5 +930,6 @@ def main : IO Unit := do
   testQASMRoundTripLimit
   testOpenQASMReadout
   testStaticOpenQASM
+  testFixedWidthOpenQASM
   testOpenQASMWithoutInclude
   IO.println "All LLVQM tests passed."

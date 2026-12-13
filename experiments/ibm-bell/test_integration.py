@@ -21,7 +21,7 @@ from openqasm3 import ast, parse
 from qiskit import QuantumCircuit, qasm3, qpy
 from qiskit.circuit import Parameter
 from qiskit.circuit.library import CXGate, GlobalPhaseGate, U3Gate
-from qiskit.quantum_info import Operator
+from qiskit.quantum_info import Operator, Statevector
 from qiskit.transpiler import generate_preset_pass_manager
 from qiskit_aer import AerSimulator
 from qiskit_ibm_runtime.fake_provider import FakeTorino
@@ -134,6 +134,33 @@ class Integration(unittest.TestCase):
                 after = export_ir(f"gate h q\ngate rz {left}+{right} q\ngate h q")
                 check_matrix(after, Operator(before).data)
 
+    def test_large_angles_preserve_observable_phase(self):
+        base = 2**54
+        for gate, operands in [("p", "q"), ("crz", "c q")]:
+            controlled = gate == "crz"
+            for suffix, shift in [("", 0), ("+pi/2", np.pi / 2), ("+2*pi", 2 * np.pi)]:
+                with self.subTest(gate=gate, shift=suffix):
+                    declarations = "qubit q\nqubit c\n" if controlled else "qubit q\n"
+                    controls = "gate h c\n" if controlled else ""
+                    source = (f"llq 1\n{declarations}{controls}gate h q\n"
+                              f"gate {gate} {base}{suffix} {operands}\ngate h q\n").encode()
+                    qir = run.convert("to-qir", source=source)
+                    actual = load_qpy(run.convert("to-qiskit", "--from", "qir", source=qir))
+                    expected = QuantumCircuit(2 if controlled else 1)
+                    if controlled:
+                        expected.h(1)
+                    apply, wires = (expected.crz, (1, 0)) if controlled else (expected.p, (0,))
+                    expected.h(0)
+                    # Compute the reference as two gates so binary64 addition
+                    # never discards the shift before the trig functions run.
+                    apply(base, *wires)
+                    apply(shift, *wires)
+                    expected.h(0)
+                    check_matrix(actual, Operator(expected).data)
+                    if not suffix:
+                        np.testing.assert_array_equal(
+                            actual.data[-2].operation.params, [float(base)])
+
     def test_u3_global_phase(self):
         check_matrix(export_ir("gate u3 pi 0 0 q"), [[0, 1j], [-1j, 0]])
         theta, phi, lam = np.pi / 3, -np.pi / 5, np.pi / 7
@@ -192,6 +219,34 @@ class Integration(unittest.TestCase):
         check_matrix(load_qpy(run.convert("to-qiskit", source=llq)), expected)
         qasm = run.convert("to-qasm", "--from", "qiskit", source=serialized)
         check_matrix(qasm3.loads(qasm.decode()), expected)
+
+    def test_qpy_repeated_terminal_measurements(self):
+        circuit = QuantumCircuit(1, 2)
+        circuit.h(0)
+        circuit.measure(0, 0)
+        circuit.measure(0, 1)
+        llq = run.convert("to-ir", "--from", "qiskit", source=dump_qpy(circuit))
+        self.assertTrue(llq.startswith(b"llq 2\n"), llq)
+        unitary, readout = llq.split(b"measure ", maxsplit=1)
+        self.assertEqual(readout.splitlines(), [b"q0", b"readout", b"output out bit[2] 0 0"])
+        prepared = load_qpy(run.convert("to-qiskit", source=unitary))
+        slots = [int(slot) for slot in readout.splitlines()[-1].split()[3:]]
+        probabilities = {
+            "".join(outcome[slot] for slot in slots): probability
+            for outcome, probability in Statevector.from_instruction(prepared).probabilities_dict().items()
+        }
+        self.assertEqual(set(probabilities), {"00", "11"})
+        np.testing.assert_allclose(list(probabilities.values()), [0.5, 0.5])
+
+        circuit = QuantumCircuit(2, 3)
+        circuit.measure(0, 2)
+        circuit.measure(0, 1)
+        circuit.measure(1, 0)
+        ordered = run.convert("to-ir", "--from", "qiskit", source=dump_qpy(circuit))
+        self.assertTrue(ordered.endswith(b"measure q1\nmeasure q0\nreadout\noutput out bit[3] 0 1 1\n"),
+                        ordered)
+        circuit.measure(1, 0)
+        self.assert_rejected("ir", "qiskit", dump_qpy(circuit), b"requires distinct measurement slots")
 
     def test_constant_expressions(self):
         for expr in ["(1/2)*2*pi", "(3/2)*pi", "5.0/2", "1/2e0*pi", "-5/2", "5/(-2)",

@@ -26,9 +26,21 @@ private def GateData.operation (call : GateData) : Except String Instruction := 
 
 private def CircuitData.toIR (data : CircuitData) : Except String IR.Module := do
   let gates ← data.gates.mapM GateData.operation
-  let outputs := List.range data.outputs.length
-  let code := gates ++ data.outputs.mapIdx (fun r q => .measure q r)
-  (← Circuit.validate ⟨data.qubits, outputs.length, code, outputs⟩).toIR
+  let mut slots : Std.TreeMap Nat Nat := {}
+  let mut measurements := #[]
+  let mut outputs := #[]
+  -- The bridge supplies wires in flat classical-bit order. Repeated terminal
+  -- Z measurements of an unchanged wire share one physical result.
+  for wire in data.outputs do
+    if let some slot := slots[wire]? then
+      outputs := outputs.push slot
+    else
+      let slot := measurements.size
+      slots := slots.insert wire slot
+      measurements := measurements.push (Instruction.measure wire slot)
+      outputs := outputs.push slot
+  let code := gates ++ measurements.toList
+  (← Circuit.validate ⟨data.qubits, measurements.size, code, outputs.toList⟩).toIR
 
 private def CircuitData.ofIR (m : IR.Module) (bindings : IR.Bindings) :
     Except String CircuitData := do

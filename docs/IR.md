@@ -281,11 +281,11 @@ external input goes through checked LLQ before an external backend runs.
   reduces symbolic π by the gate's phase-sensitive period and evaluates the
   resulting angle in binary64. Non-finite results fail machine validation.
 * Static OpenQASM import preserves typed public outputs and the terminal
-  measurement projection in `llq 2`. QIR uses numeric result slots and
-  preserves the recording order. A one-to-one QIR readout imports as positional
-  `llq 1`. QIR readout with copied or private results imports as `llq 2`,
-  with a generated `out` register for any recorded results. QPY requires a
-  one-to-one public readout and uses its flat bit order.
+  measurement projection in `llq 2`. QIR's ordered schema validates
+  container types and flattens results in recording order. A one-to-one QIR
+  readout imports as positional `llq 1`. QIR readout with copied or private
+  results imports as `llq 2`, with a generated `out` register for any
+  recorded results. QPY export requires a one-to-one public readout.
 * Dynamic OpenQASM 3.0 and the supported QIR 2.0 Adaptive subset import into
   `llq 3`. Exact OpenQASM preserves symbolic angles in both branch arms and
   the public output names and shapes. The QIR round trip preserves the
@@ -294,7 +294,9 @@ external input goes through checked LLQ before an external backend runs.
   [QIS and QIR output schemas](../README.md#qir).
 * The QPY adapter requires Qiskit 2.6.3 or a later stable release. It checks
   the installed version before importing Qiskit and runs the selected Python
-  interpreter in isolated mode.
+  interpreter in isolated mode. QPY import shares one physical Z measurement
+  for repeated terminal measurements of the same wire into distinct destinations.
+  Public references follow Qiskit's flat classical-bit order.
 * Imported angles are the exact dyadic rationals of the front end's stored
   values. For example, an already evaluated `pi/2` becomes
   `884279719003555/562949953421312` radians. Signed zeros both become zero.
@@ -304,7 +306,12 @@ external input goes through checked LLQ before an external backend runs.
   radians, keeps `pi` and `tau` as formal multiples of π, and preserves the
   phase factors introduced by OpenQASM gate conventions. Addition,
   subtraction, and scaling by rational constants preserve the affine form.
-  Integer-only division follows the existing parser's floor division.
+  Untyped integer-only angle arithmetic uses floor division. Static integer
+  expressions retain declared widths. Unsigned operations wrap modulo
+  2ⁿ at each operation for `uint[n]`, and fixed-width signed operations
+  diagnose overflow and truncate division toward zero. Same-signedness
+  fixed-width operands use the wider width. Unsupported integer promotions
+  produce a diagnostic.
   Expressions outside this affine fragment are rejected. Formal π introduces
   the LLQ cyclotomic requirement. The existing `--exact-qasm` flag selects
   the same mode. Use `--binary64-qasm` in both directions when exchanging
@@ -333,11 +340,11 @@ matrix entries, including the sign of a controlled rotation.
 [The proof of `gate_reducePi`](../LLVQM/IR/Period.lean) applies to every
 gate and arbitrary real radian offsets before rounding.
 
-An exactly representable imported `rz` angle keeps its binary64 value.
-For a large `rz` angle that would lose information when rounded, the
-backend first reduces it modulo 4π using an approximation of π whose
-precision grows with the angle magnitude. This keeps a small rotation
-contribution when a certified rewrite combines it with a large angle.
+An exactly representable radian angle keeps its binary64 value. For large
+angles with symbolic π contributions or inexact radian values, the
+backend first reduces each argument by its gate-specific period. The
+precision of π grows with the angle magnitude, and lowering checks the
+error bound before accepting the rounded remainder.
 
 | Gate | Argument periods in source order |
 | --- | --- |
