@@ -2,3 +2,4 @@
 /ci/.lake/
 /ci/lake-manifest.json
 __pycache__/
+.DS_Store
