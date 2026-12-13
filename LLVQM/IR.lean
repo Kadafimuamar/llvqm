@@ -23,7 +23,8 @@ def Angle.render (a : Angle) : String := String.intercalate "+" (a.map Piece.ren
 /-- A deterministic spelling of the whole presentation. The checker prepends
     declarations to its symbol tables and appends wires, calls and readouts. -/
 def Program.render (p : Program) : String := Id.run do
-  let wire := fun i => p.qubits[i]?.getD "?"
+  let wireNames := p.qubits.toArray
+  let wire := fun i => wireNames[i]?.getD "?"
   let mut rows := #[["llq", "1"]]
   if let some name := p.theory then rows := rows.push ["theory", name]
   for f in p.imports.reverse do rows := rows.push ["use", f.name]

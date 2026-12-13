@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+import os
+import signal
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -98,19 +100,48 @@ def candidate(gate):
 
 
 def checked_run(arguments, timeout=180):
-    result = subprocess.run(arguments, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
-    if result.returncode:
-        raise RuntimeError(f"{' '.join(map(str, arguments))}\n{result.stdout}{result.stderr}")
-    return result.stdout
+    posix = os.name == "posix"
+    with subprocess.Popen(arguments, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, start_new_session=posix) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            # Lake launches Lean as a child. Stop both before retrying a batch.
+            if posix:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
+                process.kill()
+            process.wait()
+            raise
+        if process.returncode:
+            raise RuntimeError(f"{' '.join(map(str, arguments))}\n{stdout}{stderr}")
+    return stdout
 
 
 def run_batch(mode, rule_file, jobs_file, jobs):
-    write_json(jobs_file, jobs)
-    result = checked_run(["lake", "env", "lean", "-DwarningAsError=true", "--run", "corpus/Rewrite.lean",
-                          mode, str(rule_file), str(jobs_file)])
-    rows = [json.loads(line) for line in result.splitlines()]
-    if len(rows) != len(jobs):
-        raise ValueError(f"Lean returned an incomplete {mode} batch")
+    def run_chunk(batch, start):
+        write_json(jobs_file, batch)
+        try:
+            result = checked_run(["lake", "env", "lean", "-DwarningAsError=true", "--run", "corpus/Rewrite.lean",
+                                  mode, str(rule_file), str(jobs_file)])
+        except subprocess.TimeoutExpired as error:
+            if len(batch) == 1:
+                raise RuntimeError(f"Lean {mode} timed out for circuit {start + 1} ({batch[0]['input']})") from error
+            middle = len(batch) // 2
+            return run_chunk(batch[:middle], start) + run_chunk(batch[middle:], start + middle)
+        decoded = [json.loads(line) for line in result.splitlines()]
+        if len(decoded) != len(batch):
+            raise ValueError(f"Lean returned an incomplete {mode} batch")
+        return decoded
+
+    rows = []
+    # Amortize interpreter startup and bound the deadline independently of corpus size.
+    batch_size = 8
+    for start in range(0, len(jobs), batch_size):
+        rows.extend(run_chunk(jobs[start:start + batch_size], start))
     return rows
 
 

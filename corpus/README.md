@@ -129,9 +129,14 @@ when it finds RZ pairs with a supported proof template.
 Lean audits the exact operator and readout proofs. The corpus runner checks
 that the emitted rule is identical to the certified template, keeps the
 input declarations and coefficient assumptions, and verifies the resulting
-LLQ. It concatenates the exact angle terms with addition. A second Lean
-invocation replays the recorded gate positions, wire bindings, and angle
-expressions. Each replay must reproduce the optimized LLQ byte for byte.
+LLQ. It concatenates the exact angle terms with addition. Trace schema 2
+records the first angle of each run and each subsequent angle once. A
+second Lean invocation reconstructs the accumulated angle from the input and
+checks the recorded positions and bindings. Replay also accepts schema 1,
+which recorded the accumulated left angle at every step. Each replay must
+reproduce the optimized LLQ byte for byte. The runner gives each bounded
+batch of circuits its own timeout and retries smaller batches when a batch
+reaches that limit.
 [Rewrite runner](Rewrite.lean) · [Lean proofs](../LLVQM/IR/RuleProofs.lean)
 
 The [results](manifests/rewrite-v1/results.json) compare each original

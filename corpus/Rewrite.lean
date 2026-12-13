@@ -11,7 +11,7 @@ private structure Job where
 private structure TraceRow where
   position : Nat
   wire : Nat
-  first : String
+  first : Option String
   second : String
   deriving FromJson, ToJson
 
@@ -25,9 +25,11 @@ private def checked (result : Except String α) : IO α :=
   IO.ofExcept (result.mapError IO.userError)
 
 private def TraceRow.step (row : TraceRow) (params : List String) : Except String Rule.RzStep := do
-  let some first := angle? params row.first | throw "invalid first trace angle"
+  let first ← row.first.mapM fun text => do
+    let some first := angle? params text | throw "invalid first trace angle"
+    pure first
   let some second := angle? params row.second | throw "invalid second trace angle"
-  return ⟨row.position, ⟨row.wire, first, second⟩⟩
+  return ⟨row.position, row.wire, first, second⟩
 
 private def validateRewrite (original rewritten : Program) (rule : Rule) (count : Nat) :
     Except String LLVQM.IR.Module := do
@@ -47,14 +49,14 @@ private def runJob (mode : String) (rule : Rule) (job : Job) : IO Unit := do
   let (rewritten, trace) ← if mode == "rewrite" then do
     let (p, steps) := Rule.rewriteRz original.program
     let rows := steps.map fun step =>
-      TraceRow.mk step.position step.pair.wire step.pair.first.render step.pair.second.render
-    pure (p, Trace.mk 1 rule.name rows)
+      TraceRow.mk step.position step.wire (step.first.map Angle.render) step.second.render
+    pure (p, Trace.mk 2 rule.name rows)
   else do
     let trace ← checked (Json.parse (← IO.FS.readFile job.trace) >>= fromJson? (α := Trace))
-    unless trace.schema_version == 1 && trace.rule == rule.name do
+    unless (trace.schema_version == 1 || trace.schema_version == 2) && trace.rule == rule.name do
       throw (IO.userError "unexpected trace schema or rule")
     let steps ← checked (trace.steps.mapM (·.step original.program.params))
-    let p ← checked (Rule.replayRz original.program steps)
+    let p ← checked (Rule.replayRz original.program steps (legacy := trace.schema_version == 1))
     pure (p, trace)
   let result ← checked (validateRewrite original.program rewritten rule trace.steps.length)
   let elapsed := (← IO.monoNanosNow) - start

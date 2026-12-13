@@ -368,8 +368,13 @@ instruction or label per line. It follows unconditional branches and supports
 a result read followed immediately by a conditional branch with one or two
 single-block arms and a shared continuation. It accepts decimal and hex
 doubles, `null` and constant `inttoptr` addresses, and some legacy typed-pointer
-syntax. It retains output leaves in recording order and flattens tuple and
-array grouping. Labels are regenerated.
+syntax. The `ordered` output schema uses recording order. The `llvqm`
+schema reads a single group with indexed labels such as `out0` and `out1`.
+For the `labeled` schema the reader supports a single group with labels
+of the form `<register>_<index>`, as emitted by MQT Core. Each indexed
+schema restores leaf order from the labels and checks the group size and
+indices. The reader diagnoses other labeling conventions. LLQ stores the
+flattened readout, and export generates fresh labels.
 
 The default reader checks the supported static QIR 2.0 subset, including
 referenced module flags, exact entry attributes, initialization in the entry

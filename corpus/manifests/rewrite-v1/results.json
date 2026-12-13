@@ -8,10 +8,10 @@
   "implementation_sha256": {
     "lean-toolchain": "582a63f8f9c5128067b688778c1051cf1464c3ca9d57b9325025c051c29b774a",
     "LLVQM/IR/Rules.lean": "27ece69bebe874e59c6198585ff7c51d44343f73e9b803e3f68217b5926e98c0",
-    "LLVQM/IR/RuleRewrite.lean": "27379376f49be1238417239d3d624e1fd4186ba757c25582b83ce39e51f62323",
-    "LLVQM/IR/RuleProofs.lean": "b7333755b0aeb049835a3bee7782d16c4379ab184057614bce5a521145055aaf",
+    "LLVQM/IR/RuleRewrite.lean": "f2b964b6a1ad5f6e2e67049af4dfd6eebac8d212afbfb2e6fae031be72594459",
+    "LLVQM/IR/RuleProofs.lean": "856b67f24536139760729f4d75686728940a2178fe1bfc7213ffb885fb94496c",
     "LLVQM/IR/Verified.lean": "ce7303e19324df3a0e472387a9d4febdbdd89089daa9bf556af5519e9b79326e",
-    "corpus/Rewrite.lean": "46ccf5101ad7087d10817fb29e5ff508deb60bf17ee9a1c4c154ae5ffdc50bf1"
+    "corpus/Rewrite.lean": "a47b63308772a9f3e5add4a0cb00a000bd3eb7e0451aad0e08c9a011ca7a2a95"
   },
   "cost": "gates + 2 * two_qubit_gates + logical_depth",
   "instances": 68,
@@ -307,7 +307,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "ebbe91344d5996e41025308cab24f76a0d4569bde9b56ca49af519f17f4dc5eb",
       "output_llq_sha256": "ebbe91344d5996e41025308cab24f76a0d4569bde9b56ca49af519f17f4dc5eb",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 2980,
         "two_qubit_gates": 948,
@@ -321,8 +321,8 @@
         "cost": 5085
       },
       "applications": 0,
-      "rewrite_ns": 165776042,
-      "replay_ns": 110786792
+      "rewrite_ns": 257854708,
+      "replay_ns": 88497209
     },
     {
       "instance": "mqt-bench/qaoa-46",
@@ -332,7 +332,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "4394260f474c1028367e079a6f1f315adade31d5edfc09dbff7e56ceedcd2591",
       "output_llq_sha256": "4394260f474c1028367e079a6f1f315adade31d5edfc09dbff7e56ceedcd2591",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 3169,
         "two_qubit_gates": 1010,
@@ -346,8 +346,8 @@
         "cost": 5402
       },
       "applications": 0,
-      "rewrite_ns": 190760167,
-      "replay_ns": 119481333
+      "rewrite_ns": 288470500,
+      "replay_ns": 96329500
     },
     {
       "instance": "mqt-bench/qaoa-47",
@@ -357,7 +357,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "ce67b78bbe4078d8f73f6407f7ea9f995263711f470d418af5c9d65565690bd4",
       "output_llq_sha256": "ce67b78bbe4078d8f73f6407f7ea9f995263711f470d418af5c9d65565690bd4",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 3340,
         "two_qubit_gates": 1066,
@@ -371,8 +371,8 @@
         "cost": 5703
       },
       "applications": 0,
-      "rewrite_ns": 198465125,
-      "replay_ns": 128004708
+      "rewrite_ns": 275094167,
+      "replay_ns": 114883292
     },
     {
       "instance": "mqt-bench/qaoa-48",
@@ -382,7 +382,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "5d1838f84b567b978d65dc47f7f3a865c66daa876416c9932c0732620a6820ad",
       "output_llq_sha256": "5d1838f84b567b978d65dc47f7f3a865c66daa876416c9932c0732620a6820ad",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 3391,
         "two_qubit_gates": 1082,
@@ -396,8 +396,8 @@
         "cost": 5780
       },
       "applications": 0,
-      "rewrite_ns": 194285333,
-      "replay_ns": 130166792
+      "rewrite_ns": 272881042,
+      "replay_ns": 122171500
     },
     {
       "instance": "mqt-bench/qaoa-49",
@@ -407,7 +407,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "2a6aa1306b325b83b8fd60da27277bddc9359ec054f5ebf5585e5a28279c1087",
       "output_llq_sha256": "2a6aa1306b325b83b8fd60da27277bddc9359ec054f5ebf5585e5a28279c1087",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 3580,
         "two_qubit_gates": 1144,
@@ -421,8 +421,8 @@
         "cost": 6107
       },
       "applications": 0,
-      "rewrite_ns": 187941917,
-      "replay_ns": 136936084
+      "rewrite_ns": 300618000,
+      "replay_ns": 134436625
     },
     {
       "instance": "mqt-bench/qaoa-50",
@@ -432,7 +432,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "51f33a7850e5f8956c33080edea4b258e6f09b07a47c31cbe7fbe832f3dede65",
       "output_llq_sha256": "51f33a7850e5f8956c33080edea4b258e6f09b07a47c31cbe7fbe832f3dede65",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 3769,
         "two_qubit_gates": 1206,
@@ -446,8 +446,8 @@
         "cost": 6424
       },
       "applications": 0,
-      "rewrite_ns": 190232916,
-      "replay_ns": 142870958
+      "rewrite_ns": 336074166,
+      "replay_ns": 140905875
     },
     {
       "instance": "mqt-bench/qaoa-51",
@@ -457,7 +457,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "9b15f927c16c2dcdc337733a7d24817d03e58f3f32c04f717b95e1b8cbdfacb1",
       "output_llq_sha256": "9b15f927c16c2dcdc337733a7d24817d03e58f3f32c04f717b95e1b8cbdfacb1",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 3946,
         "two_qubit_gates": 1264,
@@ -471,8 +471,8 @@
         "cost": 6735
       },
       "applications": 0,
-      "rewrite_ns": 189284042,
-      "replay_ns": 151724042
+      "rewrite_ns": 351754667,
+      "replay_ns": 131070875
     },
     {
       "instance": "mqt-bench/qaoa-52",
@@ -482,7 +482,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "36d8db1fba0fe2fec33e58d291ff48a4f1f350572e9f336293ae0ee7349f775a",
       "output_llq_sha256": "36d8db1fba0fe2fec33e58d291ff48a4f1f350572e9f336293ae0ee7349f775a",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 3925,
         "two_qubit_gates": 1256,
@@ -496,8 +496,8 @@
         "cost": 6690
       },
       "applications": 0,
-      "rewrite_ns": 171674833,
-      "replay_ns": 150404000
+      "rewrite_ns": 397483375,
+      "replay_ns": 120936958
     },
     {
       "instance": "mqt-bench/qaoa-53",
@@ -507,7 +507,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "a51bb967b67a10329a95506084ed18ffa6d3b9b70a39190f2b06604a5697e65e",
       "output_llq_sha256": "a51bb967b67a10329a95506084ed18ffa6d3b9b70a39190f2b06604a5697e65e",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 4204,
         "two_qubit_gates": 1348,
@@ -521,8 +521,8 @@
         "cost": 7155
       },
       "applications": 0,
-      "rewrite_ns": 227276083,
-      "replay_ns": 167233250
+      "rewrite_ns": 388567375,
+      "replay_ns": 127259750
     },
     {
       "instance": "mqt-bench/qaoa-54",
@@ -532,7 +532,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "f3373ae09c18106b22f249fd7137bde42281d8b4e8038aa5fb95a56dae748239",
       "output_llq_sha256": "f3373ae09c18106b22f249fd7137bde42281d8b4e8038aa5fb95a56dae748239",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 4423,
         "two_qubit_gates": 1420,
@@ -546,8 +546,8 @@
         "cost": 7536
       },
       "applications": 0,
-      "rewrite_ns": 235054250,
-      "replay_ns": 172253666
+      "rewrite_ns": 402236083,
+      "replay_ns": 132339875
     },
     {
       "instance": "mqt-bench/qaoa-55",
@@ -557,7 +557,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "04783f257586c9a11124ef4bbdff24c385bf65840d1505d8a536d8de552d1535",
       "output_llq_sha256": "04783f257586c9a11124ef4bbdff24c385bf65840d1505d8a536d8de552d1535",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 4438,
         "two_qubit_gates": 1424,
@@ -571,8 +571,8 @@
         "cost": 7547
       },
       "applications": 0,
-      "rewrite_ns": 240270875,
-      "replay_ns": 169810042
+      "rewrite_ns": 377715625,
+      "replay_ns": 136350167
     },
     {
       "instance": "mqt-bench/qaoa-56",
@@ -582,7 +582,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "129cfb8b7d46369b2a14f0e079224e55c9f358fa8a8bf926c0b1aaa2e698e5f0",
       "output_llq_sha256": "129cfb8b7d46369b2a14f0e079224e55c9f358fa8a8bf926c0b1aaa2e698e5f0",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 4699,
         "two_qubit_gates": 1510,
@@ -596,8 +596,8 @@
         "cost": 7992
       },
       "applications": 0,
-      "rewrite_ns": 256648917,
-      "replay_ns": 236055167
+      "rewrite_ns": 357535542,
+      "replay_ns": 145200958
     },
     {
       "instance": "mqt-bench/qft-45",
@@ -607,7 +607,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "fb09c70544e1be7d5142f5670a23e32879b6bed2ad34458d1c8a0078c1cef834",
       "output_llq_sha256": "fb09c70544e1be7d5142f5670a23e32879b6bed2ad34458d1c8a0078c1cef834",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1057,
         "two_qubit_gates": 1012,
@@ -621,8 +621,8 @@
         "cost": 3171
       },
       "applications": 0,
-      "rewrite_ns": 63003458,
-      "replay_ns": 50627541
+      "rewrite_ns": 93285334,
+      "replay_ns": 36821583
     },
     {
       "instance": "mqt-bench/qft-46",
@@ -632,7 +632,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "d069e6db4e1de3ed06847623897328c83abbf75b1a0d64b7c25f281ac514e586",
       "output_llq_sha256": "d069e6db4e1de3ed06847623897328c83abbf75b1a0d64b7c25f281ac514e586",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1104,
         "two_qubit_gates": 1058,
@@ -646,8 +646,8 @@
         "cost": 3312
       },
       "applications": 0,
-      "rewrite_ns": 67589042,
-      "replay_ns": 49347084
+      "rewrite_ns": 100998333,
+      "replay_ns": 36707708
     },
     {
       "instance": "mqt-bench/qft-47",
@@ -657,7 +657,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "e21a44bd4f43b920245454f93ffe824df4e741962fb6f4214fa580078f03eed2",
       "output_llq_sha256": "e21a44bd4f43b920245454f93ffe824df4e741962fb6f4214fa580078f03eed2",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1151,
         "two_qubit_gates": 1104,
@@ -671,8 +671,8 @@
         "cost": 3453
       },
       "applications": 0,
-      "rewrite_ns": 66835125,
-      "replay_ns": 51783459
+      "rewrite_ns": 103465500,
+      "replay_ns": 37793000
     },
     {
       "instance": "mqt-bench/qft-48",
@@ -682,7 +682,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "57a26eecf0f04af9a8b4c70d2c12331f13cbd02995baff08579bb3cc176041d1",
       "output_llq_sha256": "57a26eecf0f04af9a8b4c70d2c12331f13cbd02995baff08579bb3cc176041d1",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1200,
         "two_qubit_gates": 1152,
@@ -696,8 +696,8 @@
         "cost": 3600
       },
       "applications": 0,
-      "rewrite_ns": 77754542,
-      "replay_ns": 52910250
+      "rewrite_ns": 101977875,
+      "replay_ns": 42619000
     },
     {
       "instance": "mqt-bench/qft-49",
@@ -707,7 +707,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "cf8d7c467ac4b3f14e0f293dcacad19fe0124a7871772cd8996f4a556795bef4",
       "output_llq_sha256": "cf8d7c467ac4b3f14e0f293dcacad19fe0124a7871772cd8996f4a556795bef4",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1249,
         "two_qubit_gates": 1200,
@@ -721,8 +721,8 @@
         "cost": 3747
       },
       "applications": 0,
-      "rewrite_ns": 76370833,
-      "replay_ns": 53069292
+      "rewrite_ns": 111509875,
+      "replay_ns": 42483333
     },
     {
       "instance": "mqt-bench/qft-50",
@@ -732,7 +732,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "09efcc90c1b637dea60a42bbe4351f79145b974d33f4f429e74375e0d0d11efb",
       "output_llq_sha256": "09efcc90c1b637dea60a42bbe4351f79145b974d33f4f429e74375e0d0d11efb",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1300,
         "two_qubit_gates": 1250,
@@ -746,8 +746,8 @@
         "cost": 3900
       },
       "applications": 0,
-      "rewrite_ns": 72969917,
-      "replay_ns": 54869625
+      "rewrite_ns": 119041291,
+      "replay_ns": 40049667
     },
     {
       "instance": "mqt-bench/qft-51",
@@ -757,7 +757,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "da150dee942dc526e0d59c422c552498c6fa509c52a14ec9d800f5f67b3b0cfd",
       "output_llq_sha256": "da150dee942dc526e0d59c422c552498c6fa509c52a14ec9d800f5f67b3b0cfd",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1351,
         "two_qubit_gates": 1300,
@@ -771,8 +771,8 @@
         "cost": 4053
       },
       "applications": 0,
-      "rewrite_ns": 79359791,
-      "replay_ns": 57175584
+      "rewrite_ns": 131044083,
+      "replay_ns": 42912458
     },
     {
       "instance": "mqt-bench/qft-52",
@@ -782,7 +782,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "76315cc116cc45dc08c5681e15a5ef198f5b182f8312e095c93e16735f89c59d",
       "output_llq_sha256": "76315cc116cc45dc08c5681e15a5ef198f5b182f8312e095c93e16735f89c59d",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1404,
         "two_qubit_gates": 1352,
@@ -796,8 +796,8 @@
         "cost": 4212
       },
       "applications": 0,
-      "rewrite_ns": 83898417,
-      "replay_ns": 59319833
+      "rewrite_ns": 129885459,
+      "replay_ns": 44047792
     },
     {
       "instance": "mqt-bench/qft-53",
@@ -807,7 +807,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "7d557a782a268c9b51290c1f12097708161f018942643c2fba280ac5eee5bd8a",
       "output_llq_sha256": "7d557a782a268c9b51290c1f12097708161f018942643c2fba280ac5eee5bd8a",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1457,
         "two_qubit_gates": 1404,
@@ -821,8 +821,8 @@
         "cost": 4371
       },
       "applications": 0,
-      "rewrite_ns": 85433666,
-      "replay_ns": 61320792
+      "rewrite_ns": 136351917,
+      "replay_ns": 48067250
     },
     {
       "instance": "mqt-bench/qft-54",
@@ -832,7 +832,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "cf57e7a7e034f589018c0dfc4a3ec04e69cdb1ac015b21fbbc79d637a1c9fe69",
       "output_llq_sha256": "cf57e7a7e034f589018c0dfc4a3ec04e69cdb1ac015b21fbbc79d637a1c9fe69",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1512,
         "two_qubit_gates": 1458,
@@ -846,8 +846,8 @@
         "cost": 4536
       },
       "applications": 0,
-      "rewrite_ns": 89146542,
-      "replay_ns": 66050333
+      "rewrite_ns": 112392791,
+      "replay_ns": 47444750
     },
     {
       "instance": "mqt-bench/qft-55",
@@ -857,7 +857,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "ced4d0b16536acfde5a8273ca3ced5994069d176fdc7fe2c34f50256efdd12f5",
       "output_llq_sha256": "ced4d0b16536acfde5a8273ca3ced5994069d176fdc7fe2c34f50256efdd12f5",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1567,
         "two_qubit_gates": 1512,
@@ -871,8 +871,8 @@
         "cost": 4701
       },
       "applications": 0,
-      "rewrite_ns": 89899417,
-      "replay_ns": 66534500
+      "rewrite_ns": 123607958,
+      "replay_ns": 52573209
     },
     {
       "instance": "mqt-bench/qft-56",
@@ -882,7 +882,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "c3bf21c6ddd071ab85eae8397771f5e17882e75b48818d65f43461c6d922b23b",
       "output_llq_sha256": "c3bf21c6ddd071ab85eae8397771f5e17882e75b48818d65f43461c6d922b23b",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1624,
         "two_qubit_gates": 1568,
@@ -896,8 +896,8 @@
         "cost": 4872
       },
       "applications": 0,
-      "rewrite_ns": 91903500,
-      "replay_ns": 68507875
+      "rewrite_ns": 128289250,
+      "replay_ns": 50395959
     },
     {
       "instance": "mqt-bench/randomcircuit-45",
@@ -907,7 +907,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "978b40f58911aba1da9dac629599f6d1efb15e5dcad2ffd3f6aa7938377e6c99",
       "output_llq_sha256": "3071babe912539eda48230fe474c1941114ff623d28a2279dfb0b638454e34f0",
-      "trace_sha256": "14c01a75fbd9c1060727b8e80c638b9d191ab66b5dc124d6998c7c6a049f4e31",
+      "trace_sha256": "aa79b46af7d5977b122e3e10df22696948f50469cc6c5f7fafd60235f5020b31",
       "baseline": {
         "gates": 18973,
         "two_qubit_gates": 7767,
@@ -921,8 +921,8 @@
         "cost": 36178
       },
       "applications": 1,
-      "rewrite_ns": 467845291,
-      "replay_ns": 423135792
+      "rewrite_ns": 700199500,
+      "replay_ns": 253328167
     },
     {
       "instance": "mqt-bench/randomcircuit-46",
@@ -932,7 +932,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "90b819375cdb837b353ccb6bf230a7d4b10341dab11c2cf5690ec27364b23916",
       "output_llq_sha256": "bc644df7e0ddc7ed49f2dd151166aadc230843fec545134dcab4cf54ff11079c",
-      "trace_sha256": "881e060f885c798880bbe4e6f7078adac679ded72b2531f097db1b1a4365c081",
+      "trace_sha256": "01a865eb6e0f023e27ee15fccbcbcd30705ee6d038bec4b42ba224f59eef70d3",
       "baseline": {
         "gates": 19984,
         "two_qubit_gates": 8219,
@@ -946,8 +946,8 @@
         "cost": 38115
       },
       "applications": 2,
-      "rewrite_ns": 526381875,
-      "replay_ns": 464399625
+      "rewrite_ns": 739075417,
+      "replay_ns": 253997292
     },
     {
       "instance": "mqt-bench/randomcircuit-47",
@@ -957,7 +957,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "9832fae35b6b1261b6361d03232559c99489113f25f6eb0655cc39206eade3e5",
       "output_llq_sha256": "6bfef25d518609fc0ba4f181ad02bfdb961dc0f9d3e863fb7840afdb92855e18",
-      "trace_sha256": "05d0ce295b7691acd2576b5a1822cade396c3c91a22bda5f35b3f5fd2794d924",
+      "trace_sha256": "542958c76f023fb4997d9d3327b573fe77cfe07f71085e33b0287af55519437d",
       "baseline": {
         "gates": 20861,
         "two_qubit_gates": 8594,
@@ -971,8 +971,8 @@
         "cost": 39793
       },
       "applications": 2,
-      "rewrite_ns": 489328625,
-      "replay_ns": 479245083
+      "rewrite_ns": 715703792,
+      "replay_ns": 281047834
     },
     {
       "instance": "mqt-bench/randomcircuit-48",
@@ -982,7 +982,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "4de99c84b09da7436dc3df1d9b31fe1ada86475247d3edbb6946258b9a4aa8fb",
       "output_llq_sha256": "27b0b15debc12e9d1bf144aed6ec2b693c9a6649d720b58cd89baecc64db7e65",
-      "trace_sha256": "16b96c13f5089ab31946b130269f31b8d68a0faa9f87c1882b718c816bf18d70",
+      "trace_sha256": "afff5c1e9e2b38a64ed3293f404c88365fce88659b845a2e543ca57461fa4cb5",
       "baseline": {
         "gates": 21436,
         "two_qubit_gates": 8778,
@@ -996,8 +996,8 @@
         "cost": 40756
       },
       "applications": 1,
-      "rewrite_ns": 497645416,
-      "replay_ns": 405574375
+      "rewrite_ns": 808365417,
+      "replay_ns": 336187500
     },
     {
       "instance": "mqt-bench/randomcircuit-49",
@@ -1007,7 +1007,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "d1ba34ba3a5d7bad391f11aa53c3427c2ce142ec141ee278b926ff7fa58d6301",
       "output_llq_sha256": "d1ba34ba3a5d7bad391f11aa53c3427c2ce142ec141ee278b926ff7fa58d6301",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 22203,
         "two_qubit_gates": 9051,
@@ -1021,8 +1021,8 @@
         "cost": 42081
       },
       "applications": 0,
-      "rewrite_ns": 419987208,
-      "replay_ns": 401575792
+      "rewrite_ns": 806744167,
+      "replay_ns": 295003291
     },
     {
       "instance": "mqt-bench/randomcircuit-50",
@@ -1032,7 +1032,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "c4fbc82c7c9575fa10f5ef052821f38609e72a55653e5a59196e56cc6fe89fd6",
       "output_llq_sha256": "f72446cbaff3a145f3051868216f097167f6a163e1ecc8cfbd2e67064251741d",
-      "trace_sha256": "c5db6ca9446bd3624634526f1c0399b34ca2d5559aeef7601d91cc5ec574b811",
+      "trace_sha256": "3b30f5a0975ee04c0e7c409927a67f486319561d535c3239b0c6f8a7bb2509d3",
       "baseline": {
         "gates": 23480,
         "two_qubit_gates": 9666,
@@ -1046,8 +1046,8 @@
         "cost": 44644
       },
       "applications": 1,
-      "rewrite_ns": 483527083,
-      "replay_ns": 445530875
+      "rewrite_ns": 870451625,
+      "replay_ns": 300305792
     },
     {
       "instance": "mqt-bench/randomcircuit-51",
@@ -1057,7 +1057,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "d4fb854313ce2867d5a34f9c632965eed82b138e7706ca2f44ec6aa083f9baa0",
       "output_llq_sha256": "37c48d12524dd849167bd120e2707495af6dfd7dee03dd9147c85629deeaad03",
-      "trace_sha256": "86eea02338b1fe77ca82dec1b627d1b23c0360b2fe290e5def9123e8aedb5cba",
+      "trace_sha256": "f0f970f90f5cf6ab5dfe7ea1dd59f213a389da330b23d04edc3c9aca018942b8",
       "baseline": {
         "gates": 24495,
         "two_qubit_gates": 10104,
@@ -1071,8 +1071,8 @@
         "cost": 46562
       },
       "applications": 1,
-      "rewrite_ns": 653785625,
-      "replay_ns": 397453000
+      "rewrite_ns": 907559250,
+      "replay_ns": 331584542
     },
     {
       "instance": "mqt-bench/randomcircuit-52",
@@ -1082,7 +1082,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "d11cd0ba3d89797e42b794de7740e5b2b78278641fbfca7c4858d5d1064c7b86",
       "output_llq_sha256": "d11cd0ba3d89797e42b794de7740e5b2b78278641fbfca7c4858d5d1064c7b86",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 25687,
         "two_qubit_gates": 10639,
@@ -1096,8 +1096,8 @@
         "cost": 48881
       },
       "applications": 0,
-      "rewrite_ns": 645291250,
-      "replay_ns": 388158750
+      "rewrite_ns": 901084333,
+      "replay_ns": 336468417
     },
     {
       "instance": "mqt-bench/randomcircuit-53",
@@ -1107,7 +1107,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "aa3fbfa880e44e096a81fa1b0ac5bd8bfec9b96f46cd3c0cb84bb97d9e8d5c43",
       "output_llq_sha256": "aa3fbfa880e44e096a81fa1b0ac5bd8bfec9b96f46cd3c0cb84bb97d9e8d5c43",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 26198,
         "two_qubit_gates": 10806,
@@ -1121,8 +1121,8 @@
         "cost": 49728
       },
       "applications": 0,
-      "rewrite_ns": 625187291,
-      "replay_ns": 399816958
+      "rewrite_ns": 988834500,
+      "replay_ns": 298476833
     },
     {
       "instance": "mqt-bench/randomcircuit-54",
@@ -1132,7 +1132,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "51ec41cf8ee8b3b772035eecaa5ca6f9ec34239bc62f414b009ba1ba9b34a81b",
       "output_llq_sha256": "51ec41cf8ee8b3b772035eecaa5ca6f9ec34239bc62f414b009ba1ba9b34a81b",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 27396,
         "two_qubit_gates": 11265,
@@ -1146,8 +1146,8 @@
         "cost": 51915
       },
       "applications": 0,
-      "rewrite_ns": 638935625,
-      "replay_ns": 421314167
+      "rewrite_ns": 938063667,
+      "replay_ns": 311631167
     },
     {
       "instance": "mqt-bench/randomcircuit-55",
@@ -1157,7 +1157,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "4d434a010b9dc7440ca91a145f994032419e2c8ad0020b46e6741505e6ed7540",
       "output_llq_sha256": "4d434a010b9dc7440ca91a145f994032419e2c8ad0020b46e6741505e6ed7540",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 28654,
         "two_qubit_gates": 11907,
@@ -1171,8 +1171,8 @@
         "cost": 54495
       },
       "applications": 0,
-      "rewrite_ns": 556168708,
-      "replay_ns": 448214042
+      "rewrite_ns": 1004636583,
+      "replay_ns": 331350042
     },
     {
       "instance": "mqt-bench/randomcircuit-56",
@@ -1182,7 +1182,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "0199e16c5f60a2a0aa4178cb44c014ca1e1d1622d6df765f999193cb0fba4a42",
       "output_llq_sha256": "0199e16c5f60a2a0aa4178cb44c014ca1e1d1622d6df765f999193cb0fba4a42",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 29840,
         "two_qubit_gates": 12258,
@@ -1196,8 +1196,8 @@
         "cost": 56411
       },
       "applications": 0,
-      "rewrite_ns": 583960500,
-      "replay_ns": 464051625
+      "rewrite_ns": 1059403458,
+      "replay_ns": 342779833
     },
     {
       "instance": "mqt-bench/vqe_su2-100",
@@ -1207,7 +1207,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "a8d1149ac7c2cc4394c9fc3261ee41b1703840671b9361f7912f994e675aad90",
       "output_llq_sha256": "a8d1149ac7c2cc4394c9fc3261ee41b1703840671b9361f7912f994e675aad90",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1097,
         "two_qubit_gates": 297,
@@ -1221,8 +1221,8 @@
         "cost": 1802
       },
       "applications": 0,
-      "rewrite_ns": 43916792,
-      "replay_ns": 34869375
+      "rewrite_ns": 86919458,
+      "replay_ns": 27818958
     },
     {
       "instance": "mqt-bench/vqe_su2-101",
@@ -1232,7 +1232,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "f5c9962ca53325a05e833cb6ee284ad9e72592ed037126013be490d0f24ce4be",
       "output_llq_sha256": "f5c9962ca53325a05e833cb6ee284ad9e72592ed037126013be490d0f24ce4be",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1108,
         "two_qubit_gates": 300,
@@ -1246,8 +1246,8 @@
         "cost": 1820
       },
       "applications": 0,
-      "rewrite_ns": 44941541,
-      "replay_ns": 35365041
+      "rewrite_ns": 73706292,
+      "replay_ns": 28460500
     },
     {
       "instance": "mqt-bench/vqe_su2-102",
@@ -1257,7 +1257,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "57addb7a6e145c4e01bf9bd4cb005b1ccd5cefc2e0c88da3e1056dd24259248e",
       "output_llq_sha256": "57addb7a6e145c4e01bf9bd4cb005b1ccd5cefc2e0c88da3e1056dd24259248e",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1119,
         "two_qubit_gates": 303,
@@ -1271,8 +1271,8 @@
         "cost": 1838
       },
       "applications": 0,
-      "rewrite_ns": 45360292,
-      "replay_ns": 35732583
+      "rewrite_ns": 84453166,
+      "replay_ns": 28766375
     },
     {
       "instance": "mqt-bench/vqe_su2-103",
@@ -1282,7 +1282,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "69569904820b30aebe5fa88516cb09a92dc0a7746e140afb9508f66a78183a1c",
       "output_llq_sha256": "69569904820b30aebe5fa88516cb09a92dc0a7746e140afb9508f66a78183a1c",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1130,
         "two_qubit_gates": 306,
@@ -1296,8 +1296,8 @@
         "cost": 1856
       },
       "applications": 0,
-      "rewrite_ns": 49057625,
-      "replay_ns": 36556791
+      "rewrite_ns": 83069792,
+      "replay_ns": 28045000
     },
     {
       "instance": "mqt-bench/vqe_su2-104",
@@ -1307,7 +1307,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "460dae2c64d35a2b9740e110014586107f12e290a4f6ddb383f7133c4bb495c9",
       "output_llq_sha256": "460dae2c64d35a2b9740e110014586107f12e290a4f6ddb383f7133c4bb495c9",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1141,
         "two_qubit_gates": 309,
@@ -1321,8 +1321,8 @@
         "cost": 1874
       },
       "applications": 0,
-      "rewrite_ns": 49814292,
-      "replay_ns": 36742708
+      "rewrite_ns": 69877583,
+      "replay_ns": 29767375
     },
     {
       "instance": "mqt-bench/vqe_su2-105",
@@ -1332,7 +1332,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "0fc9691102a8dd64b82bb535b83b0d41b231bb02a0b87d21cdc09d89c2b2a904",
       "output_llq_sha256": "0fc9691102a8dd64b82bb535b83b0d41b231bb02a0b87d21cdc09d89c2b2a904",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1152,
         "two_qubit_gates": 312,
@@ -1346,8 +1346,8 @@
         "cost": 1892
       },
       "applications": 0,
-      "rewrite_ns": 50698417,
-      "replay_ns": 36097084
+      "rewrite_ns": 71294250,
+      "replay_ns": 30538500
     },
     {
       "instance": "mqt-bench/vqe_su2-106",
@@ -1357,7 +1357,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "42e571580105a5a2ba58679cc31c008c4e61626fda503e79807b9d94849dc83f",
       "output_llq_sha256": "42e571580105a5a2ba58679cc31c008c4e61626fda503e79807b9d94849dc83f",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1163,
         "two_qubit_gates": 315,
@@ -1371,8 +1371,8 @@
         "cost": 1910
       },
       "applications": 0,
-      "rewrite_ns": 51478208,
-      "replay_ns": 37099000
+      "rewrite_ns": 68843792,
+      "replay_ns": 30205792
     },
     {
       "instance": "mqt-bench/vqe_su2-107",
@@ -1382,7 +1382,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "ef0a92cbfbe9420b5866d4e5daf6a3b2b3bdca7afc4db81bf0b6160640d4ecb1",
       "output_llq_sha256": "ef0a92cbfbe9420b5866d4e5daf6a3b2b3bdca7afc4db81bf0b6160640d4ecb1",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1174,
         "two_qubit_gates": 318,
@@ -1396,8 +1396,8 @@
         "cost": 1928
       },
       "applications": 0,
-      "rewrite_ns": 51832500,
-      "replay_ns": 37462750
+      "rewrite_ns": 95470042,
+      "replay_ns": 32729750
     },
     {
       "instance": "mqt-bench/vqe_su2-108",
@@ -1407,7 +1407,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "6d50e7126f430a85b002924bb08e48604a7df608bef3026aff19ee01924c949a",
       "output_llq_sha256": "6d50e7126f430a85b002924bb08e48604a7df608bef3026aff19ee01924c949a",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1185,
         "two_qubit_gates": 321,
@@ -1421,8 +1421,8 @@
         "cost": 1946
       },
       "applications": 0,
-      "rewrite_ns": 52254333,
-      "replay_ns": 37389958
+      "rewrite_ns": 86314583,
+      "replay_ns": 32559500
     },
     {
       "instance": "mqt-bench/vqe_su2-109",
@@ -1432,7 +1432,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "6f1d09bc79216fed0f7220c043c8ab8820eca5e3410e6f2f37123fc88f71d636",
       "output_llq_sha256": "6f1d09bc79216fed0f7220c043c8ab8820eca5e3410e6f2f37123fc88f71d636",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1196,
         "two_qubit_gates": 324,
@@ -1446,8 +1446,8 @@
         "cost": 1964
       },
       "applications": 0,
-      "rewrite_ns": 52855333,
-      "replay_ns": 38143209
+      "rewrite_ns": 103773083,
+      "replay_ns": 32905042
     },
     {
       "instance": "mqt-bench/vqe_su2-110",
@@ -1457,7 +1457,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "43a3757e3059d73412a4f146ecda921a0d902cc1298c37bf027e138ef9d86157",
       "output_llq_sha256": "43a3757e3059d73412a4f146ecda921a0d902cc1298c37bf027e138ef9d86157",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1207,
         "two_qubit_gates": 327,
@@ -1471,8 +1471,8 @@
         "cost": 1982
       },
       "applications": 0,
-      "rewrite_ns": 53500833,
-      "replay_ns": 38621375
+      "rewrite_ns": 83783250,
+      "replay_ns": 31372417
     },
     {
       "instance": "mqt-bench/vqe_su2-111",
@@ -1482,7 +1482,7 @@
       "angle_model": "openqasm3-affine-rational-pi",
       "input_llq_sha256": "da5c96300dca76a8e9f074a99dc9a6539e8da39ea70e86a614e525c13379fdb2",
       "output_llq_sha256": "da5c96300dca76a8e9f074a99dc9a6539e8da39ea70e86a614e525c13379fdb2",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 1218,
         "two_qubit_gates": 330,
@@ -1496,8 +1496,8 @@
         "cost": 2000
       },
       "applications": 0,
-      "rewrite_ns": 53983542,
-      "replay_ns": 39199000
+      "rewrite_ns": 79356667,
+      "replay_ns": 33580875
     },
     {
       "instance": "qiskit-benchpress/dtc_100_cx_12345",
@@ -1507,7 +1507,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "3b88114917ac76c5ceb295ddd0c9a9a00ea09b575691f69c43c581827e4b9058",
       "output_llq_sha256": "3b88114917ac76c5ceb295ddd0c9a9a00ea09b575691f69c43c581827e4b9058",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 49700,
         "two_qubit_gates": 19800,
@@ -1521,8 +1521,8 @@
         "cost": 90100
       },
       "applications": 0,
-      "rewrite_ns": 1443383834,
-      "replay_ns": 1387162375
+      "rewrite_ns": 2644895417,
+      "replay_ns": 1140928542
     },
     {
       "instance": "qiskit-benchpress/qft_N100",
@@ -1532,7 +1532,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "c0d515c638de252b24470f5a3ba804e90e0fe79ef12860d754cf7418d8d4f049",
       "output_llq_sha256": "c0d515c638de252b24470f5a3ba804e90e0fe79ef12860d754cf7418d8d4f049",
-      "trace_sha256": "476fc80674d64d8d4a16d5d9face2bd2f8d6846b6b30c9786b2a714b3b87733e",
+      "trace_sha256": "9cb132bcae8dccef9dc9fcb8da43f0dd81630f58050c9d10eb54b2dea89a90ce",
       "baseline": {
         "gates": 25100,
         "two_qubit_gates": 10050,
@@ -1546,8 +1546,8 @@
         "cost": 45996
       },
       "applications": 0,
-      "rewrite_ns": 692593584,
-      "replay_ns": 674240459
+      "rewrite_ns": 1407279083,
+      "replay_ns": 653946250
     },
     {
       "instance": "qiskit-benchpress/qv_N040_12345",
@@ -1557,7 +1557,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "02c20c5ac4049241fcd072e94758d51110f209d7fac3341293ced96040eaa08b",
       "output_llq_sha256": "c6ea51a56a8fea7904f90104e9e51d4f8d6ebf3313927e67b76bc3ec382a90d7",
-      "trace_sha256": "974da831825170e93ff62f6a784a2dabb8c8c019e5cd754a5f2d9a3bba519fc2",
+      "trace_sha256": "637882741e14ecb081592face473c1851ecb703d2f674a2ac56575e43d5c8d4a",
       "baseline": {
         "gates": 34400,
         "two_qubit_gates": 2400,
@@ -1571,8 +1571,8 @@
         "cost": 38521
       },
       "applications": 1560,
-      "rewrite_ns": 972503917,
-      "replay_ns": 957523583
+      "rewrite_ns": 1961899584,
+      "replay_ns": 882362209
     },
     {
       "instance": "qiskit-benchpress/qv_N041_12345",
@@ -1582,7 +1582,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "de66064ee553bff6c55b2b4fd6cf0ed2df0f7cb5e8fecfcd402ad0fd791eb84d",
       "output_llq_sha256": "1dfc66624dd1fcbacaf253126ca3879fa6ceecf9bb2f99799c31bf67594d0361",
-      "trace_sha256": "edcbf99a4f72e8fb9c26b81b0ba9162c70ffc154c3d6c3167bf931c9d81bbcae",
+      "trace_sha256": "97b99f16f1325965f08b04c0083eea44a3b28140294da7469e3218f9b0c83ed2",
       "baseline": {
         "gates": 35260,
         "two_qubit_gates": 2460,
@@ -1596,8 +1596,8 @@
         "cost": 39484
       },
       "applications": 1599,
-      "rewrite_ns": 1002187291,
-      "replay_ns": 993683250
+      "rewrite_ns": 2420066625,
+      "replay_ns": 960888125
     },
     {
       "instance": "qiskit-benchpress/qv_N042_12345",
@@ -1607,7 +1607,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "6872b4863b37ca698c16ead6234104c46b30796ade82a29cb19c95e5c955c7f9",
       "output_llq_sha256": "d8514c5db399d381b3772a1155627fc1a1ffc976486cee35564d7bd29dd19580",
-      "trace_sha256": "b2ca54f78e8f171da6035722b0c2b8b5607069058c8b174e4d44c7514c8d67c7",
+      "trace_sha256": "3550e8439fd9e68c5403c076ef4428070a6d7b76a674676975fe4e039d55c250",
       "baseline": {
         "gates": 37926,
         "two_qubit_gates": 2646,
@@ -1621,8 +1621,8 @@
         "cost": 42421
       },
       "applications": 1722,
-      "rewrite_ns": 1072716333,
-      "replay_ns": 1054229375
+      "rewrite_ns": 2305980959,
+      "replay_ns": 1004973041
     },
     {
       "instance": "qiskit-benchpress/qv_N043_12345",
@@ -1632,7 +1632,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "47429ba65970451868e5ef0d7190b8242ecb606dd9df30703e43557ad3424e70",
       "output_llq_sha256": "f7de8db9be617ba4098776df96ef0c760c18a1facb6b87b8f731948b4c0a8577",
-      "trace_sha256": "8f5c02d5889d6470c6c65d433636574005a679702540df77c4feca6684af64e0",
+      "trace_sha256": "0515bd322af910daf21553617374abee6037a807b307fc0638a0e0df0321c717",
       "baseline": {
         "gates": 38829,
         "two_qubit_gates": 2709,
@@ -1646,8 +1646,8 @@
         "cost": 43431
       },
       "applications": 1763,
-      "rewrite_ns": 1100610791,
-      "replay_ns": 1087901166
+      "rewrite_ns": 1836692125,
+      "replay_ns": 1031017208
     },
     {
       "instance": "qiskit-benchpress/qv_N044_12345",
@@ -1657,7 +1657,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "023ce1686a5296a905e12082ee14e8f7a9b01ee4899177e394547002bc56e5f5",
       "output_llq_sha256": "3560a27c6fa2a21338ceb6f28aced228eb2d41afb2ba99db3f67e04dbce680f9",
-      "trace_sha256": "1407865ba495943d3e79754eb00ed5552fe45057a7a068f79b30f7e7c7117d26",
+      "trace_sha256": "eed1ec91b387d39981f7288bbcef4b153afbb9602f16fe7b505a6dafdcff6ddb",
       "baseline": {
         "gates": 41624,
         "two_qubit_gates": 2904,
@@ -1671,8 +1671,8 @@
         "cost": 46509
       },
       "applications": 1892,
-      "rewrite_ns": 1357713000,
-      "replay_ns": 1188665083
+      "rewrite_ns": 1911977459,
+      "replay_ns": 1112231541
     },
     {
       "instance": "qiskit-benchpress/qv_N045_12345",
@@ -1682,7 +1682,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "28540d6e7b71bda172576a912970a42fa4dec5bb3c6800c151c5f8bc28097337",
       "output_llq_sha256": "d4ec1887fd16f3c190ecbf9f36a69bba642e6f4b6b5a8e0f99fc0fc0163682fe",
-      "trace_sha256": "0b1940abf0da6b164034d1eb6ba93811353c658a0371a9a5d92c608ba3232342",
+      "trace_sha256": "79996ebe5f01a0a583e7f987ea4e2d500dc7ae001c5fd4773db6f3409e830552",
       "baseline": {
         "gates": 42570,
         "two_qubit_gates": 2970,
@@ -1696,8 +1696,8 @@
         "cost": 47566
       },
       "applications": 1935,
-      "rewrite_ns": 1165847375,
-      "replay_ns": 1696216917
+      "rewrite_ns": 2110623042,
+      "replay_ns": 1139233584
     },
     {
       "instance": "qiskit-benchpress/qv_N046_12345",
@@ -1707,7 +1707,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "ea051e1f08b90d17c3e73635f6ad878f3d43210fc6b60290ea7c3f8643d26266",
       "output_llq_sha256": "7fa78786b114aec82ef08f719ff607e0f3a120007f94a25a3dff93dbfc493855",
-      "trace_sha256": "dca76c1ef8fe309cdd30977cc8acba894b3eaf6c666aa4e580ac8f98f3e5e6f3",
+      "trace_sha256": "112d111edb4e56d6b56924c0a3802aa179c5410baaba3be3332bf48bf4ce476a",
       "baseline": {
         "gates": 45494,
         "two_qubit_gates": 3174,
@@ -1721,8 +1721,8 @@
         "cost": 50785
       },
       "applications": 2070,
-      "rewrite_ns": 2001294000,
-      "replay_ns": 1579244709
+      "rewrite_ns": 2821593291,
+      "replay_ns": 1197543041
     },
     {
       "instance": "qiskit-benchpress/qv_N047_12345",
@@ -1732,7 +1732,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "4aec589dd9dc0df0b8565e019060d36fc8f4cccd86e4fa930ed7e6c1ab7fe0db",
       "output_llq_sha256": "7b3459dd4c98184508fdab4e2e78c399256bb76d7dad201a87419b7f9598c16c",
-      "trace_sha256": "658131a8d4472ea5a4e8f16231e71fca75908d55834c0356fc88167972328044",
+      "trace_sha256": "891a2fbac096dabfb1f306f50538ca3ab896ed823f28f742636fc5611d9d25c6",
       "baseline": {
         "gates": 46483,
         "two_qubit_gates": 3243,
@@ -1746,8 +1746,8 @@
         "cost": 51889
       },
       "applications": 2115,
-      "rewrite_ns": 1573048709,
-      "replay_ns": 1562856292
+      "rewrite_ns": 1813720250,
+      "replay_ns": 1549370166
     },
     {
       "instance": "qiskit-benchpress/qv_N048_12345",
@@ -1757,7 +1757,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "517ab2b04435a31a1a4a74a70f7538a05305d6a7ed63526a754ac691c66d2c73",
       "output_llq_sha256": "4bee8e6652e702d81e008dc7a80108ee685c0fe5c0ef29a4890182e6c4aa0e42",
-      "trace_sha256": "442c61eef9a37ca22315916d792f2180fbe8b8bc872371fe2e8e70515358188c",
+      "trace_sha256": "5def2f493e7641bb9f4023e6872220c5d1231a1c71ce05312314f87f1d52180a",
       "baseline": {
         "gates": 49536,
         "two_qubit_gates": 3456,
@@ -1771,8 +1771,8 @@
         "cost": 55249
       },
       "applications": 2256,
-      "rewrite_ns": 1379664375,
-      "replay_ns": 1652725083
+      "rewrite_ns": 2081448834,
+      "replay_ns": 1957258958
     },
     {
       "instance": "qiskit-benchpress/qv_N049_12345",
@@ -1782,7 +1782,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "4a9e0aa3271569e91f7859d35a384481983bafb7530c7084e770940eaf774674",
       "output_llq_sha256": "b4d5d3c2b43684bc6159d55cbdde4fc3b2856e8ae982952e2747d6d422248ba4",
-      "trace_sha256": "c6edcbf1df5e318a7c707e6c4dcf0c49957cd55a931a8b02fd61d8b37fc8d052",
+      "trace_sha256": "efc9db773bc9caf597fdd70b225ee9b2fe5000101fa3a9d419f085d8700f40da",
       "baseline": {
         "gates": 50568,
         "two_qubit_gates": 3528,
@@ -1796,8 +1796,8 @@
         "cost": 56400
       },
       "applications": 2303,
-      "rewrite_ns": 1399657417,
-      "replay_ns": 2006826875
+      "rewrite_ns": 1410231416,
+      "replay_ns": 2218329708
     },
     {
       "instance": "qiskit-benchpress/qv_N050_12345",
@@ -1807,7 +1807,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "ae1c2466e41fa89ebb463cc79a57da7cb37ec2a3afd21fd8c8bb294c6680e2be",
       "output_llq_sha256": "c18bf40cfc07e4aa2b710bf356e26f2dfdb7a28c9b58be94bd602bf4ed63986d",
-      "trace_sha256": "6c865afb00409a724b90aa855c781a9d48084fb03e4d120c21333d94de8f0ac8",
+      "trace_sha256": "05ddcb316b6d7bb4a2d7b05a54df258f4026ddd703c1c319c3815d5f30e7c9cc",
       "baseline": {
         "gates": 53750,
         "two_qubit_gates": 3750,
@@ -1821,8 +1821,8 @@
         "cost": 59901
       },
       "applications": 2450,
-      "rewrite_ns": 1483300375,
-      "replay_ns": 1882103625
+      "rewrite_ns": 1551323209,
+      "replay_ns": 1878614000
     },
     {
       "instance": "qiskit-benchpress/qv_N051_12345",
@@ -1832,7 +1832,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "2106df7471ebea0dc97f9def84c6455ef98fe5e70ad601c536521c0277b4f394",
       "output_llq_sha256": "66c619ef856ae53ce2ea2e5d2de0b51514f7ced522bed18f3f42e45b99182d6f",
-      "trace_sha256": "bd0b3bcacc7d1aab05d69dbb5390dab5c31628d3c187300858b5435a0cf47884",
+      "trace_sha256": "e909ac4f72c984f0a4e8b7c19fb16867667889386f9c585b50200f14d459b19c",
       "baseline": {
         "gates": 54825,
         "two_qubit_gates": 3825,
@@ -1846,8 +1846,8 @@
         "cost": 61099
       },
       "applications": 2499,
-      "rewrite_ns": 1512339916,
-      "replay_ns": 1901143750
+      "rewrite_ns": 1526327500,
+      "replay_ns": 2467080000
     },
     {
       "instance": "qiskit-benchpress/qv_N052_12345",
@@ -1857,7 +1857,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "4722ee775bfaadb5d5188a40b92b8b66bcac35d0cdde6edddbf0498a80c51eb6",
       "output_llq_sha256": "5801b723ff2c3e46f3afbde494e068bf851b1a33a5ff02cfccc56b890a55def2",
-      "trace_sha256": "e73b07bb5cf3223f758a25633da4e921bfc8b50c2a60661eeaac4f3bc9c76be9",
+      "trace_sha256": "f63bed58ce6b6767ebb1b081841828e599331dddd0943affcf35acf209968c58",
       "baseline": {
         "gates": 58136,
         "two_qubit_gates": 4056,
@@ -1871,8 +1871,8 @@
         "cost": 64741
       },
       "applications": 2652,
-      "rewrite_ns": 1641517959,
-      "replay_ns": 1999771541
+      "rewrite_ns": 2316753000,
+      "replay_ns": 1809675458
     },
     {
       "instance": "qiskit-benchpress/qv_N053_12345",
@@ -1882,7 +1882,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "9bc067c04a8b73389b9f43d58a83c8c2447a9e2e400bb07a52fd8311362c0ad3",
       "output_llq_sha256": "a2d42632fe38332d8573ba1db5ba77b4794cae7c358fb6b077dae0472e665427",
-      "trace_sha256": "91b084ce2c0b7a57c2f10af30afba11501b9708a962c502c52d7d55a61630414",
+      "trace_sha256": "86b6f309b1b95279275ee14aa0c6d21c93728dace64b2dff610b4ad7e1e343ee",
       "baseline": {
         "gates": 59254,
         "two_qubit_gates": 4134,
@@ -1896,8 +1896,8 @@
         "cost": 65986
       },
       "applications": 2703,
-      "rewrite_ns": 2230113959,
-      "replay_ns": 2300715125
+      "rewrite_ns": 1904935334,
+      "replay_ns": 1892148500
     },
     {
       "instance": "qiskit-benchpress/qv_N054_12345",
@@ -1907,7 +1907,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "803b3e33e5532a2fa38d25c534f79cf8bb3b5670e6fb314d779330ae7466add1",
       "output_llq_sha256": "a64c1adafb1b52a026515d466f19e13b98884c5f9a425aaa96cbe60eb5bdd592",
-      "trace_sha256": "9b49ddfdbd5b3bbd61e0f2448ffe7f0459a677b1897067fa1c791e6348b22e30",
+      "trace_sha256": "964535f3b6d828d7333c83b04a84fb6b2f08456028f2378a53038a549d846603",
       "baseline": {
         "gates": 62694,
         "two_qubit_gates": 4374,
@@ -1921,8 +1921,8 @@
         "cost": 69769
       },
       "applications": 2862,
-      "rewrite_ns": 2468607625,
-      "replay_ns": 2323167042
+      "rewrite_ns": 1651868750,
+      "replay_ns": 1837040708
     },
     {
       "instance": "qiskit-benchpress/qv_N055_12345",
@@ -1932,7 +1932,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "410e13beb7dc92a9e3564ab9098d1aff3784b6a7d8625a76763002ae0997a0f6",
       "output_llq_sha256": "3c74cb4a57a7732e55cf4f5216dedb13860c927988deb80951f6a9f7a74dfe18",
-      "trace_sha256": "bfd9918a0fd5ff5897366ae8c47ddf24228dea8b1553fe1e1deac221a791b9a9",
+      "trace_sha256": "6a73c285e428d4fc0c0511b50bf2c8b3020698c4a7322972e03781804012c35f",
       "baseline": {
         "gates": 63855,
         "two_qubit_gates": 4455,
@@ -1946,8 +1946,8 @@
         "cost": 71061
       },
       "applications": 2915,
-      "rewrite_ns": 2503959459,
-      "replay_ns": 2573328250
+      "rewrite_ns": 1680523375,
+      "replay_ns": 2067364959
     },
     {
       "instance": "qiskit-benchpress/qv_N056_12345",
@@ -1957,7 +1957,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "efb9307abf44f3ce5205291d84c5b80d9bbb03621e942f5a3f2aad001cdb0695",
       "output_llq_sha256": "e3bf0c091adf597c19de1fb6f0c7fe9659e0baf673445c9d311d3b78c536a720",
-      "trace_sha256": "9024ae9602f8c420674eca3f638e3c698eb6b4e565861b69f3e08a0bd3447515",
+      "trace_sha256": "e1e8618f21c3457cd947f7c41db04ed57fa890736eab2a4e50c9b0e27accb328",
       "baseline": {
         "gates": 67424,
         "two_qubit_gates": 4704,
@@ -1971,8 +1971,8 @@
         "cost": 74985
       },
       "applications": 3080,
-      "rewrite_ns": 2676716459,
-      "replay_ns": 3183776250
+      "rewrite_ns": 1812568250,
+      "replay_ns": 3144767833
     },
     {
       "instance": "qiskit-benchpress/qv_N057_12345",
@@ -1982,7 +1982,7 @@
       "angle_model": "binary64-exact-dyadic",
       "input_llq_sha256": "856842a1cdeb5e1b57863d6aa1edbedd967546af643287e13cdf30b15f5578d2",
       "output_llq_sha256": "66fbf87ea80968e639089fe2130e689b54269ce42f5708d742382e58e65f9c04",
-      "trace_sha256": "c16eedbefdb454c851fb9488d61afdd331282656d0ff0635a72618e8fa1bf575",
+      "trace_sha256": "e1bdf0910129ad55a7ced2dd5a6eae657fc8de8444b60ee522fd3aa6d2edc67b",
       "baseline": {
         "gates": 68628,
         "two_qubit_gates": 4788,
@@ -1996,8 +1996,8 @@
         "cost": 76324
       },
       "applications": 3135,
-      "rewrite_ns": 2836335292,
-      "replay_ns": 2247116375
+      "rewrite_ns": 1992619000,
+      "replay_ns": 1775035666
     }
   ]
 }

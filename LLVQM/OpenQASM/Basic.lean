@@ -227,7 +227,7 @@ private def Program.expand (p : Program) : Expansion LLVQM.Program := do
       results := results - 1
   return ← Circuit.validate ⟨env.qubits, results, body, outputs⟩
 
-def defaultExpansionLimit : Nat := 100000
+def defaultExpansionLimit : Nat := defaultIRImportLimit
 
 def Program.lowerWithLimit (p : Program) (limit : Nat) : Except String LLVQM.Program :=
   p.expand.run' ⟨limit, none⟩
@@ -276,7 +276,7 @@ def Module.toOpenQASM (m : Module) (bindings : Bindings := []) :
   let bits := if c.results == 0 then [] else [OpenQASM.Statement.declare .bit "c" (some c.results)]
   let code ← c.code.mapM OpenQASM.encodeStmt
   let encoded : OpenQASM.Program := ⟨qubits ++ bits ++ code.flatten⟩
-  discard encoded.lower
+  (← encoded.lower).circuit.checkIRExpansion
   return encoded
 
 end LLVQM.IR
