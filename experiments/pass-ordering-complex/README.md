@@ -23,9 +23,9 @@ CX, and CCX. The largest input has 17 qubits and 6,116 gates.
   use different mixtures of nesting orders. The suite also includes one
   padded inverse QFT.
 - **Training inputs** contain six circuits of 432 gates. They use three
-  nested pairs per identity block on an inverse QFT substrate. Training and
-  evaluation use different nesting patterns and random seeds. Shor appears
-  only in evaluation.
+  nested pairs per identity block on a 12-qubit ring of X and Z rotations
+  and nearest-neighbor CZ gates. Shor and inverse QFT appear only in
+  evaluation. The two splits use different nesting patterns and seeds.
 
 ## Comparison
 
@@ -51,18 +51,17 @@ reuses previously checked transitions to reduce process launches.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Shor 21 clean | 5,764 | 4,154 | 9,251 | 6,877 | 6,877 | 6,877 |
 | Shor 21 padded A | 6,116 | 4,242 | 10,085 | 7,123 | 7,123 | 7,123 |
-| Shor 21 padded B | 6,116 | 4,466 | 10,038 | 7,341 | 7,330 | 7,162 |
+| Shor 21 padded B | 6,116 | 4,466–5,020 | 10,038 | 7,341–8,406 | 7,330 | 7,162 |
 | Inverse QFT clean | 84 | 84 | 252 | 252 | 252 | 252 |
-| Inverse QFT padded | 436 | 112–200 | 1,001 | 325–439 | 325 | 325 |
+| Inverse QFT padded | 436 | 112–260 | 1,001 | 325–649 | 325 | 325 |
 
 The learned columns show the range across training seeds. X → CX → CCX
 was the lowest-cost single fixed order on the padded suite. Its mean cost
-was 4,926, compared with 4,929.7 to 4,967.7 for the learned policies and
+was 4,926, compared with 4,929.7 to 5,392.7 for the learned policies and
 4,870 for greedy. Greedy matched the exhaustive result on every circuit.
-On padded Shor B, all three learned policies chose CCX → X → CX → CCX.
-Exhaustive search found X → CCX → X → CX, at cost 7,162. That search
-visited 23 distinct circuits. The comparison measures scheduling in a
-bounded space of certified passes and uses logical circuit metrics.
+On padded Shor B, the learned policies began with CCX → X → CX and
+finished with CCX or X. Exhaustive search found X → CCX → X → CX at cost
+7,162, visiting 23 distinct circuits.
 [Raw runs and learned weights](results.json)
 
 The original Shor inputs, learned outputs, and exhaustive outputs were

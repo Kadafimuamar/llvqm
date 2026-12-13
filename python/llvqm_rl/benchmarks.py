@@ -112,7 +112,15 @@ def padded(base, name, recipes, blocks, rng):
 def training_benchmarks(seed):
     rng = np.random.default_rng(seed)
     wires = tuple(range(12))
-    base = Benchmark("training-substrate", len(wires), tuple(inverse_qft(wires) * 3), wires)
+    # Rotations and nearest-neighbor interactions on a ring, independent of
+    # the QFT and modular-arithmetic circuits used in evaluation.
+    interactions = [_gate("cz", a, b) for a, b in zip(wires, wires[1:] + wires[:1], strict=True)]
+    gates = []
+    for _ in range(7):
+        gates.extend(_gate("rx", q, angle="pi/4") for q in wires)
+        gates.extend(interactions)
+        gates.extend(_gate("rz", q, angle="pi/8") for q in wires)
+    base = Benchmark("training-spin-ring", len(wires), tuple(gates), wires)
     recipes = (("XCT", "CTX"), ("XTC", "TXC"), ("CXT", "XTC"),
                ("CTX", "TCX"), ("TXC", "XCT"), ("TCX", "CXT"))
     return [padded(base, f"train-{index}", (main, main, decoy), 30, rng)
