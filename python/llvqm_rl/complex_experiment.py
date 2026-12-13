@@ -113,10 +113,12 @@ def _fixed(order, pairs, history):
     return next((action for action in order[start:] + order[:start] if action in available), 0)
 
 
-def _greedy(pairs):
-    # Count immediate pairs weighted by gate count and the two-qubit term.
-    scores = pairs * np.array([1, 3, 1])
-    return int(np.argmax(scores)) + 1 if scores.any() else 0
+def _greedy(client, pairs, info):
+    best = (info["cost"], 0)
+    for action in _available(pairs)[1:]:
+        result = client.optimize(info["llq"], (PASSES[action - 1],))
+        best = min(best, (COST.score(result.metrics) + COST.pass_penalty, action))
+    return best[1]
 
 
 def _rollout(env, case_index, operator_ids, choose):
@@ -127,7 +129,7 @@ def _rollout(env, case_index, operator_ids, choose):
     while True:
         remaining = int(observation["metrics"][-1])
         pairs, bridges = _signals(observation, operator_ids)
-        action = choose(remaining, pairs, bridges, selected)
+        action = choose(remaining, pairs, bridges, selected, info)
         observation, value, terminated, truncated, info = env.step(action)
         reward += value
         if action:
@@ -176,17 +178,18 @@ def run_complex_experiment(client, dataset_seed, seeds, episodes):
     train = _environment(training_cases, _TrainingClient(client.executable, timeout=client.timeout))
     evaluation = _environment(evaluation_cases, client)
     operator_ids = [train.gate_names.index(name) + 1 for name in OPERATORS]
-    policies = {"stop": lambda *_: 0, "greedy": lambda _remaining, pairs, *_: _greedy(pairs)}
+    policies = {"stop": lambda *_: 0,
+                "greedy": lambda _remaining, pairs, _bridges, _history, info: _greedy(client, pairs, info)}
     for order in permutations(range(1, len(PASSES) + 1)):
         label = "fixed-" + "-".join(OPERATORS[action - 1] for action in order)
-        policies[label] = lambda _, pairs, _bridges, history, order=order: _fixed(order, pairs, history)
+        policies[label] = lambda _, pairs, _bridges, history, _info, order=order: _fixed(order, pairs, history)
 
     training = {}
     for seed in seeds:
         weights, mean_return = _learn(train, operator_ids, seed, episodes)
         training[str(seed)] = {"mean_return": mean_return, "weights": weights.tolist()}
         policies[f"learned-{seed}"] = (
-            lambda remaining, pairs, bridges, _history, weights=weights:
+            lambda remaining, pairs, bridges, _history, _info, weights=weights:
                 _learned(weights, remaining, pairs, bridges)
         )
 
@@ -205,7 +208,8 @@ def run_complex_experiment(client, dataset_seed, seeds, episodes):
                           "training_seeds": seeds, "episodes": episodes, "budget": BUDGET,
                           "passes": PASSES, "learning_rate": LEARNING_RATE, "reward_scale": REWARD_SCALE,
                           "cost": "gate_count + 2 * two_qubit_gate_count + depth",
-                          "pass_penalty": COST.pass_penalty},
+                          "pass_penalty": COST.pass_penalty,
+                          "greedy": "lowest checked one-step cost including the pass penalty"},
         "runtime": {"optimizer": client.version, "python": platform.python_version(), "numpy": np.__version__,
                     "gymnasium": gymnasium.__version__, "platform": platform.platform()},
         "training_inputs": {case.name: hashlib.sha256(case.llq.encode()).hexdigest() for case in training_cases},

@@ -4,7 +4,7 @@ import numpy as np
 
 from llvqm_rl.benchmarks import Benchmark, evaluation_benchmarks, modular_multiply_21, padded, training_benchmarks
 from llvqm_rl.client import Gate, LLVQMClient
-from llvqm_rl.complex_experiment import _environment, _oracle, _signals
+from llvqm_rl.complex_experiment import _environment, _greedy, _oracle, _signals
 
 
 class ComplexExperiment(unittest.TestCase):
@@ -54,6 +54,22 @@ class ComplexExperiment(unittest.TestCase):
             self.assertEqual(pairs.tolist(), [int(a == action) for a in (1, 2, 3)])
             self.assertEqual(bridges[action - 1], int(step < 3))
             observation, _, _, _, _ = env.step(action)
+
+    def test_greedy_compares_checked_reductions_including_cascading_pairs(self):
+        cx = Gate("cx", (), (0, 4))
+        x_wires = (0, 1, 2, 3, 3, 2, 1, 0)
+        case = Benchmark("cascading-cancellations", 5, (cx, cx, *(Gate("x", (), (i,)) for i in x_wires)), ())
+        client = LLVQMClient()
+        env = _environment([case], client)
+        operator_ids = [env.gate_names.index(name) + 1 for name in ("x", "cx", "ccx")]
+        observation, info = env.reset()
+        pairs, _ = _signals(observation, operator_ids)
+        self.assertEqual(pairs.tolist(), [1, 1, 0])
+        action = _greedy(client, pairs, info)
+        self.assertEqual(action, 1)
+        _, _, _, _, result = env.step(action)
+        self.assertEqual(result["cost"], 8)
+        self.assertEqual(env.weights.score(client.optimize(case.llq, ("cancel-cx",)).metrics), 10)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 ROUTES = {"mqt-bench": "prepared_qasm", "qiskit-benchpress": "qasm2_via_qpy"}
+DEVELOPMENT_SPLITS = {"train", "training", "dev", "development"}
 ROTATION_FEATURES = {
     "p": ["phase"], "rz": ["phase"], "rx": ["hadamard", "phase"],
     "ry": ["half", "cyclotomic", "phase"],
@@ -24,27 +25,51 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def atomic_write(path, data):
+    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(data)
+            stream.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
 def write_json(path, data):
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    atomic_write(path, (json.dumps(data, indent=2) + "\n").encode())
 
 
 def store(directory, data):
     key = digest(data)
     path = directory / key
     if not path.exists() or path.read_bytes() != data:
-        with NamedTemporaryFile(dir=directory, delete=False) as stream:
-            stream.write(data)
-        Path(stream.name).replace(path)
+        atomic_write(path, data)
     return key
 
 
-def load_instances(manifest):
-    rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
-    verified = {row["instance"] for row in rows if row["status"] == "verified"}
-    selected = [row for row in rows if row["status"] == "verified"
-                and row["route"] == ROUTES.get(row["source"])]
-    if not selected or len(selected) != len(verified) or {row["instance"] for row in selected} != verified:
-        raise ValueError("Expected exactly one configured LLQ representation for every verified instance")
+def load_instances(manifest_data):
+    rows = [json.loads(line) for line in manifest_data.decode().splitlines()]
+    verified = [row for row in rows if row["status"] == "verified"]
+    if any("split" in row for row in rows):
+        development = []
+        groups = {}
+        for row in verified:
+            split = row.get("split")
+            if not isinstance(split, str) or not split:
+                raise ValueError(f"Missing split for verified instance {row['instance']}")
+            eligible = split in DEVELOPMENT_SPLITS
+            for field in ("instance", "family", "lineage_id", "llq_sha256"):
+                if (value := row.get(field)) is not None:
+                    if groups.setdefault((field, value), eligible) != eligible:
+                        raise ValueError(f"{field} {value!r} crosses the development and held-out splits")
+            if eligible:
+                development.append(row)
+        verified = development
+    selected = [row for row in verified if row["route"] == ROUTES.get(row["source"])]
+    instances = {row["instance"] for row in verified}
+    if not selected or len(selected) != len(instances) or {row["instance"] for row in selected} != instances:
+        raise ValueError("Expected exactly one configured LLQ representation for every verified development instance")
     return sorted(selected, key=lambda row: row["instance"])
 
 
@@ -121,27 +146,48 @@ def checked_run(arguments, timeout=180):
     return stdout
 
 
-def run_batch(mode, rule_file, jobs_file, jobs):
-    def run_chunk(batch, start):
-        write_json(jobs_file, batch)
-        try:
-            result = checked_run(["lake", "env", "lean", "-DwarningAsError=true", "--run", "corpus/Rewrite.lean",
-                                  mode, str(rule_file), str(jobs_file)])
-        except subprocess.TimeoutExpired as error:
-            if len(batch) == 1:
-                raise RuntimeError(f"Lean {mode} timed out for circuit {start + 1} ({batch[0]['input']})") from error
-            middle = len(batch) // 2
-            return run_chunk(batch[:middle], start) + run_chunk(batch[middle:], start + middle)
-        decoded = [json.loads(line) for line in result.splitlines()]
-        if len(decoded) != len(batch):
-            raise ValueError(f"Lean returned an incomplete {mode} batch")
-        return decoded
+def run_batch(mode, rule_file, jobs_file, jobs, checkpoints):
+    def work_remaining(batch):
+        return [(i, job) for i, job in batch if not Path(job["checkpoint"]).is_file()]
 
-    rows = []
+    def run_chunk(batch):
+        batch = work_remaining(batch)
+        if not batch:
+            return
+        write_json(jobs_file, [job for _, job in batch])
+        try:
+            checked_run(["lake", "env", "lean", "-DwarningAsError=true", "--run", "corpus/Rewrite.lean",
+                         mode, str(rule_file), str(jobs_file)])
+        except subprocess.TimeoutExpired as error:
+            pending = work_remaining(batch)
+            if not pending:
+                return
+            if len(batch) == 1:
+                index, job = pending[0]
+                raise RuntimeError(f"Lean {mode} timed out for circuit {index + 1} ({job['input']})") from error
+            middle = (len(pending) + 1) // 2
+            run_chunk(pending[:middle])
+            run_chunk(pending[middle:])
+        if work_remaining(batch):
+            raise ValueError(f"Lean returned an incomplete {mode} batch")
+
+    cached_jobs = []
+    for index, job in enumerate(jobs):
+        trace_hash = f"-{digest(Path(job['trace']).read_bytes())}" if mode == "replay" else ""
+        path = checkpoints / f"{mode}-{index}{trace_hash}.json"
+        cached_jobs.append((index, dict(job, checkpoint=str(path))))
     # Amortize interpreter startup and bound the deadline independently of corpus size.
     batch_size = 8
-    for start in range(0, len(jobs), batch_size):
-        rows.extend(run_chunk(jobs[start:start + batch_size], start))
+    for start in range(0, len(cached_jobs), batch_size):
+        run_chunk(cached_jobs[start:start + batch_size])
+
+    rows = []
+    for _, job in cached_jobs:
+        record = json.loads(Path(job["checkpoint"]).read_bytes())
+        Path(job["output"]).write_bytes(record["output"].encode())
+        if mode == "rewrite":
+            Path(job["trace"]).write_bytes(record["trace"].encode())
+        rows.append({"steps": record["steps"], "elapsed_ns": record["elapsed_ns"]})
     return rows
 
 
@@ -149,7 +195,9 @@ def run_loop(manifest, cache, work):
     llq_store = cache / "llq/sha256"
     trace_store = cache / "rewrite-traces/sha256"
     trace_store.mkdir(parents=True, exist_ok=True)
-    instances = load_instances(manifest)
+    manifest_data = manifest.read_bytes()
+    manifest_hash = digest(manifest_data)
+    instances = load_instances(manifest_data)
     jobs = []
     observations = Counter()
     for index, row in enumerate(instances):
@@ -166,10 +214,18 @@ def run_loop(manifest, cache, work):
     rule = candidate("rz")
     rule_file = work / "candidate.json"
     write_json(rule_file, rule)
+    rule_hash = digest(rule_file.read_bytes())
+    engine_files = [ROOT / name for name in ("lean-toolchain", "lake-manifest.json", "lakefile.toml",
+                                             "LLVQM.lean", "corpus/Rewrite.lean", "corpus/run_rewrite_loop.py")]
+    engine_files.extend((ROOT / "LLVQM").rglob("*.lean"))
+    metadata = {file.relative_to(ROOT).as_posix(): digest(file.read_bytes()) for file in engine_files}
+    run_key = digest(json.dumps([manifest_hash, rule_hash, metadata], sort_keys=True).encode())
+    checkpoints = cache / "rewrite-checkpoints" / run_key
+    checkpoints.mkdir(parents=True, exist_ok=True)
     checked_run(["lake", "--wfail", "build", "LLVQM.IR.Verified"])
-    rewrites = run_batch("rewrite", rule_file, work / "jobs.json", jobs)
+    rewrites = run_batch("rewrite", rule_file, work / "jobs.json", jobs, checkpoints)
     replay_jobs = [dict(job, output=str(work / f"{index}.replay.llq")) for index, job in enumerate(jobs)]
-    replays = run_batch("replay", rule_file, work / "replay.json", replay_jobs)
+    replays = run_batch("replay", rule_file, work / "replay.json", replay_jobs, checkpoints)
 
     feedback = Counter()
     exposed = Counter()
@@ -198,17 +254,14 @@ def run_loop(manifest, cache, work):
 
     if not any(row["applications"] for row in outcomes):
         raise ValueError("The certified rule did not reduce any development circuit")
-    metadata = {name: digest((ROOT / name).read_bytes()) for name in
-                ("lean-toolchain", "LLVQM/IR/Rules.lean", "LLVQM/IR/RuleRewrite.lean", "LLVQM/IR/RuleProofs.lean",
-                 "LLVQM/IR/Verified.lean", "corpus/Rewrite.lean")}
     return rule, {
         "schema_version": 1,
         "scope": "development",
-        "input_manifest_sha256": digest(manifest.read_bytes()),
-        "rule_sha256": digest(rule_file.read_bytes()),
+        "input_manifest_sha256": manifest_hash,
+        "rule_sha256": rule_hash,
         "certificate": "LLVQM.IR.Rule.certifiedMergeRz",
         "engine_theorem": "LLVQM.IR.Rule.rewriteRz_preservesCircuit",
-        "implementation_sha256": metadata,
+        "implementation_sha256": dict(sorted(metadata.items())),
         "cost": "gates + 2 * two_qubit_gates + logical_depth",
         "instances": len(outcomes),
         "replay_verified": len(outcomes),

@@ -1,5 +1,5 @@
 name = "llvqm"
-version = "0.1.0"
+version = "0.1.0-alpha"
 defaultTargets = ["LLVQM", "llvqm"]
 testDriver = "tests"
 
@@ -38,6 +38,16 @@ root = "Main"
 name = "tests"
 root = "Tests"
 needs = ["LLVQM", "llvqm"]
+
+[[lean_lib]]
+name = "QuantumGenerics"
+srcDir = "experiments/quantum-generics"
+globs = ["QuantumGenerics.+"]
+
+[[lean_exe]]
+name = "quantum-generics"
+srcDir = "experiments/quantum-generics"
+root = "QuantumGenerics.Demo"
 
 [[require]]
 name = "mathlib"

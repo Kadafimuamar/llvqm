@@ -38,14 +38,18 @@ applying such a pass leaves the circuit unchanged.
 The linear Q-learning policy sees counts of matching adjacent pairs and
 counts of pairs that can be exposed by cancelling the intervening gates.
 Each of three seeds trains for 512 episodes. The baselines are immediate
-stop, all six fixed cyclic orders, and a greedy policy that ranks passes
-by the immediate reduction in gate count plus twice the two-qubit gate
-count. A breadth-first search computes the minimum cost reachable through
+stop, all six fixed cyclic orders, and a greedy policy. The greedy policy
+compares checked one-pass results using the full cost including depth and
+the pass penalty. It stops when every candidate costs at least as much as
+the current circuit. A breadth-first search computes the minimum cost reachable through
 the same four-pass budget by testing distinct canonical LLQ states. Every
 transition runs through the Lean CLI with per-pass verification. Training
 reuses previously checked transitions to reduce process launches.
 
 ## Results
+
+The table and archived report are from the original run. That run's greedy
+baseline estimated gate-count and two-qubit reductions from adjacent pairs.
 
 | Held-out circuit | Input gates | Learned gates | Input cost | Learned cost | Fixed X → CX → CCX | Greedy / exhaustive |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
