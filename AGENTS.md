@@ -23,6 +23,40 @@ corpus-driven rule discovery loop.
    a run-specific path with `--output` and preserve completed results
    when retrying a batch.
 
+## Select the next action with an LLM
+
+1. **Export `.llq` to OpenQASM 3.0.** Run `llvqm to-qasm` on the checked
+   checkpoint. Save the exact `.llq` and record any angle bindings used
+   for export. For large files, scan the full OpenQASM locally and give the
+   LLM summaries and relevant line excerpts. Retain adjacency across scan
+   chunks and keep control and target operands in order.
+2. **Select and write the next action.** Use the OpenQASM view, registered
+   passes, and remaining pass budget to choose a pass or stop. In a
+   one-step comparison, choose the lowest-cost improving action, or stop
+   if none improves the current circuit. Record the candidate reductions
+   and the source lines supporting the decision. Write the candidate
+   OpenQASM to a new file, preserving declarations, operands, untouched
+   angle text, and ordered measurements.
+3. **Import OpenQASM 3.0 back to `.llq`.** Run
+   `llvqm to-ir --from qasm` and `llvqm verify` on the written candidate.
+   Independently apply the chosen action to the exact checkpoint through
+   the certified optimizer. For a stop, use the checkpoint itself as the
+   reference. Export and reimport this reference through the same OpenQASM
+   adapter. Require the candidate reimport to match that reference
+   reimport before advancing. If the check fails, retain the current
+   checkpoint and report the mismatch. Use a reimport that matches the
+   exact certified output as the next checkpoint. When both reimports
+   agree but differ from the exact output, advance with the exact output
+   and record the round-trip difference.
+
+Use the ordinary import for LLVQM-generated OpenQASM to recover binary64
+values as exact dyadics. Carry the accepted checkpoint into the next round
+and finish on stop or budget exhaustion. For each round, record the
+selection, before and after metrics, and hashes of the checkpoint, input
+OpenQASM, written OpenQASM, reimport, and accepted output. Use LLVQM for the
+required checks. If you run an auxiliary parser, set a time limit and log
+its outcome with the other validation results.
+
 ## Keep evaluation reproducible
 
 - Group all encodings, optimized derivatives, and clean and padded variants
