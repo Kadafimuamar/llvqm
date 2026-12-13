@@ -642,6 +642,21 @@ private def testOpenQASMReadout : IO Unit := do
   rejects (fromIR "llq 2\nqubit q\nmeasure q\nreadout\noutput b bit[1] 0 0\n") "an inconsistent output width"
 
 private def testStaticOpenQASM : IO Unit := do
+  for parse in [OpenQASM.readIR, OpenQASM.readBinaryIR] do
+    for source in ["qubit q; x() q;", "gate bitflip t { x() t; } qubit q; bitflip() q;"] do
+      let m ← getOk (parse source)
+      expect (decide (m.program.code = [⟨.x, [], [0]⟩])) "empty gate argument list"
+    rejects (parse "qubit q; rx() q;") "empty argument list for a parameterized gate"
+  for count in [1, 2, 3] do
+    let wires := String.intercalate "," ((List.range (count + 1)).map fun i => s!"q[{i}]")
+    for controls in [:2^count] do
+      let prepare := String.join ((List.range count).map fun i =>
+        if controls.testBit i then s!"x q[{i}]; " else "")
+      let source := s!"qubit[{count + 1}] q; output bit r; {prepare} " ++
+        s!"negctrl({count}) @ x {wires}; r = measure q[{count}];"
+      let p ← getOk ((OpenQASM.readIR source) >>= (·.lower))
+      let (_, result) ← getOk ((StateVector.machine (fun _ => 0.5)).run p)
+      expect (result == [controls != 2^count - 1]) s!"negctrl({count}) on the control state {controls}"
   let source := "const uint N = 2; qubit[N] q; output bit[N] result;
     for uint i in [0:N-1] { rx(pi/3 + 0.1) q[i]; }
     for uint i in [0:N-1] { result[i] = measure q[i]; }"

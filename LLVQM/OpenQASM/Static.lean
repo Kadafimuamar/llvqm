@@ -306,6 +306,11 @@ private partial def modified (mods : List Modifier) (values : Values) (wires : L
     | .ctrl negative _ =>
       let controlled := (← inner.mapM (control extra)).flatten
       if !negative || controlled.isEmpty then return controlled
+      if n > 1 then
+        -- OpenQASM applies U unless every control is one. Undo U on that subspace.
+        let inverse := controlled.reverse.flatMap invert
+        spend inverse.length
+        return inner ++ inverse
       spend (2 * extra.length)
       let flips := extra.map fun q => Primitive.mk .x [] [q]
       return flips ++ controlled ++ flips

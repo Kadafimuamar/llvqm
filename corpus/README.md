@@ -138,8 +138,13 @@ second Lean invocation reconstructs the accumulated angle from the input and
 checks the recorded positions and bindings. Replay also accepts schema 1,
 which recorded the accumulated left angle at every step. Each replay must
 reproduce the optimized LLQ byte for byte. The runner gives each bounded
-batch of circuits its own timeout and retries smaller batches when a batch
-reaches that limit.
+batch of circuits its own timeout and retries unfinished jobs in smaller
+batches. Lean publishes a checkpoint after each completed rewrite or replay.
+Rerun the command with the same manifest and cache to resume after an
+interruption. Checkpoints are keyed by the manifest, rule and implementation.
+Replay also keys each result by its exact trace, and the runner still compares
+rewritten and replayed bytes before publishing the report. Resumed jobs retain
+their original timings.
 [Rewrite runner](Rewrite.lean) · [Lean proofs](../LLVQM/IR/RuleProofs.lean)
 
 The [results](manifests/rewrite-v1/results.json) compare each original
@@ -158,6 +163,10 @@ matching pairs and `merge-rx` from three.
 From the repository root, run the following command after populating the
 import pilot cache. Use `--manifest` and `--cache` to select a separately
 reproduced import pilot and `--output` to write a separate report.
+An unsplit import-pilot manifest is development input. If the manifest has
+split assignments, mark every verified row and use `train`, `training`, `dev`
+or `development` for rows eligible for mining. The runner rejects an instance,
+family, lineage ID or canonical LLQ hash shared with a held-out row.
 
 ```sh
 python3 corpus/run_rewrite_loop.py

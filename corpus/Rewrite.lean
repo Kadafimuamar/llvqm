@@ -6,6 +6,7 @@ private structure Job where
   input : String
   output : String
   trace : String
+  checkpoint : Option String := none
   deriving FromJson
 
 private structure TraceRow where
@@ -60,10 +61,19 @@ private def runJob (mode : String) (rule : Rule) (job : Job) : IO Unit := do
     pure (p, trace)
   let result ← checked (validateRewrite original.program rewritten rule trace.steps.length)
   let elapsed := (← IO.monoNanosNow) - start
-  IO.FS.writeFile job.output result.render
-  if mode == "rewrite" then
-    IO.FS.writeFile job.trace ((toJson trace).compress ++ "\n")
-  IO.println ((Json.mkObj [("steps", toJson trace.steps.length), ("elapsed_ns", toJson elapsed)]).compress)
+  let output := result.render
+  let traceText := if mode == "rewrite" then some ((toJson trace).compress ++ "\n") else none
+  let measurement := [("steps", toJson trace.steps.length), ("elapsed_ns", toJson elapsed)]
+  if let some checkpoint := job.checkpoint then
+    let staging := job.output ++ ".checkpoint"
+    let data := Json.mkObj (measurement ++ [("output", toJson output), ("trace", toJson traceText)])
+    -- The staging path belongs to this process attempt, on the same filesystem.
+    IO.FS.writeFile staging data.compress
+    IO.FS.rename staging checkpoint
+  else
+    IO.FS.writeFile job.output output
+    if let some text := traceText then IO.FS.writeFile job.trace text
+  IO.println (Json.mkObj measurement).compress
 
 def main (args : List String) : IO Unit := do
   let [mode, ruleFile, jobsFile] := args |

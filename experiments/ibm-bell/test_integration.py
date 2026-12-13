@@ -279,6 +279,21 @@ class Integration(unittest.TestCase):
         parse(output.decode())
         check_matrix(qasm3.loads(output.decode()), Operator(expected).data)
 
+    def test_multi_control_negctrl_complements_the_all_ones_condition(self):
+        source = (HEADER + """qubit[3] q;
+            gate turn(a) t { h t; rz(a) t; gphase(a/2); }
+            negctrl(2) @ turn(pi/3) q[0],q[1],q[2];
+            """).encode()
+        target = QuantumCircuit(1, global_phase=np.pi / 6)
+        target.h(0)
+        target.rz(np.pi / 3, 0)
+        expected = np.eye(8, dtype=complex)
+        for controls in (0, 1, 2):
+            block = np.ix_([controls, controls + 4], [controls, controls + 4])
+            expected[block] = Operator(target).data
+        data = run.convert("to-qiskit", "--from", "qasm", source=source)
+        check_matrix(load_qpy(data), expected)
+
     def test_exact_round_trip_preserves_named_measurements(self):
         source = HEADER + """qubit[2] wires; bit raw;
             output bit q; output bit[1] mirror;

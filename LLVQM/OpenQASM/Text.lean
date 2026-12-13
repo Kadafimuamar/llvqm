@@ -34,6 +34,10 @@ private def commaList (p : Parser α) : Parser (List α) := do
   let a ← p
   return a :: (← many (token "," *> p)).toList
 
+private def gateArguments (p : Parser α) : Parser (List α) := do
+  let args ← optional (token "(" *> optional (commaList p) <* token ")")
+  return args.join.getD []
+
 private def designator := token "[" *> digits <* space <* token "]"
 private def ref : Parser Ref := return ⟨← ident, ← optional designator⟩
 
@@ -104,8 +108,7 @@ private def action (readAngle : Parser α) (gate : String → List α → List R
     | "barrier" => Action.barrier <$> operands
     | "reset" => Action.reset <$> ref
     | _ => do
-      let args ← optional (token "(" *> commaList readAngle <* token ")")
-      pure (gate name (args.getD []) (← operands))
+      pure (gate name (← gateArguments readAngle) (← operands))
   token ";"
   return act
 
@@ -266,10 +269,10 @@ private partial def staticNode : Parser Static.Node := do
   (do
     let mods ← many staticModifier
     let name ← ident
-    let args ← optional (token "(" *> commaList staticExpr <* token ")")
+    let args ← gateArguments staticExpr
     let wires ← if (← peek?) == some ';' then pure [] else commaList staticOperand
     token ";"
-    return .apply mods.toList name (args.getD []) wires)
+    return .apply mods.toList name args wires)
 
 private def staticProgram : Parser (Bool × List Static.Node) := do
   let stdgates ← prologue

@@ -66,24 +66,87 @@ def run(*args, env=None):
 
 
 class RewriteBatches(unittest.TestCase):
-    def test_splits_a_timed_out_batch_and_keeps_result_order(self):
+    @staticmethod
+    def runner():
         spec = importlib.util.spec_from_file_location("run_rewrite_loop", ROOT / "corpus/run_rewrite_loop.py")
         runner = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(runner)
+        return runner
+
+    @staticmethod
+    def jobs(directory, count):
+        directory.mkdir()
+        return [{"input": f"circuit-{index}", "output": str(directory / f"{index}.llq"),
+                 "trace": str(directory / f"{index}.trace.json")} for index in range(count)]
+
+    @staticmethod
+    def checkpoint(job, mode):
+        index = int(job["input"].removeprefix("circuit-"))
+        record = {"steps": index, "elapsed_ns": index, "output": f"{index}\n",
+                  "trace": f"trace {index}\n" if mode == "rewrite" else None}
+        Path(job["checkpoint"]).write_text(json.dumps(record), encoding="utf-8")
+
+    def test_splits_a_timed_out_batch_and_keeps_result_order(self):
+        runner = self.runner()
         calls = []
 
         def lean(arguments):
             batch = json.loads(Path(arguments[-1]).read_text())
-            calls.append(len(batch))
+            calls.append([job["input"] for job in batch])
             if len(batch) > 4:
+                for job in batch[:2]:
+                    self.checkpoint(job, "rewrite")
                 raise subprocess.TimeoutExpired(arguments, 180)
-            return "\n".join(json.dumps(job) for job in batch)
+            for job in batch:
+                self.checkpoint(job, "rewrite")
 
-        cases = [{"input": f"circuit-{index}"} for index in range(11)]
         with tempfile.TemporaryDirectory() as directory, patch.object(runner, "checked_run", lean):
-            job_file = Path(directory) / "jobs.json"
-            self.assertEqual(runner.run_batch("replay", "rule.json", job_file, cases), cases)
-        self.assertEqual(calls, [8, 4, 4, 3])
+            root = Path(directory)
+            jobs = self.jobs(root / "first", 11)
+            result = runner.run_batch("rewrite", "rule.json", root / "jobs.json", jobs, root)
+            self.assertEqual([row["steps"] for row in result], list(range(11)))
+        self.assertEqual(calls, [[f"circuit-{i}" for i in part] for part in
+                                 (range(8), range(2, 5), range(5, 8), range(8, 11))])
+
+    def test_resume_keeps_completed_jobs_and_binds_replay_to_the_trace(self):
+        runner = self.runner()
+        for mode in ("rewrite", "replay"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                calls = []
+
+                def lean(arguments):
+                    batch = json.loads(Path(arguments[-1]).read_text())
+                    calls.append([job["input"] for job in batch])
+                    for job in batch:
+                        if len(calls) == 1 and job["input"] == "circuit-2":
+                            raise KeyboardInterrupt
+                        self.checkpoint(job, mode)
+
+                with patch.object(runner, "checked_run", lean):
+                    first = self.jobs(root / "first", 3)
+                    retry = self.jobs(root / "retry", 3)
+                    for job in first + retry:
+                        Path(job["trace"]).write_text(job["input"], encoding="utf-8")
+                    with self.assertRaises(KeyboardInterrupt):
+                        runner.run_batch(mode, "rule.json", root / "jobs.json", first, root)
+                    if mode == "replay":
+                        Path(retry[1]["trace"]).write_text("changed trace", encoding="utf-8")
+                    result = runner.run_batch(mode, "rule.json", root / "jobs.json", retry, root)
+                    self.assertEqual([row["steps"] for row in result], [0, 1, 2])
+                    expected = ["circuit-2"] if mode == "rewrite" else ["circuit-1", "circuit-2"]
+                    self.assertEqual(calls, [["circuit-0", "circuit-1", "circuit-2"], expected])
+                    for i, job in enumerate(retry):
+                        self.assertEqual(Path(job["output"]).read_text(), f"{i}\n")
+
+    def test_rejects_groups_crossing_the_holdout_boundary(self):
+        runner = self.runner()
+        base = {"instance": "one", "status": "verified", "route": "prepared_qasm",
+                "source": "mqt-bench", "family": "one-family", "split": "train"}
+        heldout = {**base, "instance": "two", "split": "evaluation"}
+        data = "\n".join(json.dumps(row) for row in (base, heldout)).encode()
+        with self.assertRaisesRegex(ValueError, "family .* crosses"):
+            runner.load_instances(data)
 
 
 class PilotReadout(unittest.TestCase):
@@ -120,7 +183,7 @@ class RewriteLoop(unittest.TestCase):
     def run_fixture(directory, seed):
         cache = directory / "cache"
         llq_store = cache / "llq/sha256"
-        llq_store.mkdir(parents=True)
+        llq_store.mkdir(parents=True, exist_ok=True)
         fixtures = [
             ("mqt-bench/custom", "prepared_qasm", "MIT", "openqasm3-affine-rational-pi", ORIGINAL),
             ("mqt-bench/custom", "prepared_qir", "MIT", "binary64-exact-dyadic",
@@ -133,7 +196,11 @@ class RewriteLoop(unittest.TestCase):
             (llq_store / key).write_bytes(data)
             rows.append({"instance": instance, "family": "regression", "source": instance.split("/")[0],
                          "license_spdx": license_spdx, "angle_model": angle_model, "status": "verified",
-                         "route": route, "llq_sha256": key})
+                         "route": route, "split": "development", "llq_sha256": key})
+        # The held-out payload need not be present in the development cache.
+        rows.append({"instance": "mqt-bench/heldout", "family": "heldout", "source": "mqt-bench",
+                     "status": "verified", "route": "prepared_qasm", "split": "evaluation",
+                     "llq_sha256": sha256(b"llq 1\nqubit q\ngate rz pi/9 q\ngate rz pi/11 q\n")})
         manifest = directory / "attempts.jsonl"
         manifest.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
         output = directory / "output"
@@ -189,6 +256,15 @@ class RewriteLoop(unittest.TestCase):
             ]}
 
         self.assertEqual(omit_timings(report), omit_timings(self.report))
+
+    def test_real_checkpoints_keep_results_and_timings_on_resume(self):
+        paths = sorted((self.cache / "rewrite-checkpoints").glob("*/*.json"))
+        self.assertEqual(len(paths), 4)
+        modified = [path.stat().st_mtime_ns for path in paths]
+        report, rule, _ = self.run_fixture(self.directory / "first", "11")
+        self.assertEqual(report, self.report)
+        self.assertEqual(rule, self.rule)
+        self.assertEqual([path.stat().st_mtime_ns for path in paths], modified)
 
     def trace_bytes(self):
         return (self.cache / "rewrite-traces/sha256" / self.report["circuits"][0]["trace_sha256"]).read_bytes()
