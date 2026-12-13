@@ -1,0 +1,25 @@
+name: Quantum generics
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-orc:
+    name: Linux x86_64 ORC
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-exact-lean
+      - name: Install system LLVM 23
+        run: sudo bash ci/install-llvm-23.sh llvm-23-dev
+      - name: Run the Nat-indexed ORC regression
+        run: LLVM_CONFIG=llvm-config-23 bash experiments/quantum-generics/run.sh
