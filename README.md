@@ -417,7 +417,7 @@ and binary bitcode input are unsupported. Use `llvm-dis` for bitcode and
 
 ## License
 
-Copyright 2026 LLVQM Project Contributers. [Project notice](NOTICE)
+Copyright 2026 LLVQM Project Contributors. [Project notice](NOTICE)
 
 LLVQM and its project-authored tools, proofs, documentation, tests, and
 examples are licensed under the [Apache License 2.0](LICENSE). Third-party
